@@ -1,0 +1,29 @@
+@using SongClue.Web.Services
+@inject NavigationManager Nav
+
+<div class="link panel panel-tight stack-sm">
+    <div class="row-between wrap">
+        <span class="eyebrow">Venue monitor</span>
+        <span class="link-code tabular">@Formatted</span>
+    </div>
+
+    <span class="muted link-note">
+        Open <strong>@ShortHost/d</strong> on the monitor and enter this code — or open
+        <a href="@Path" target="_blank" rel="noopener">the display</a> in a second window and
+        drag it to the second screen.
+    </span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GameView View { get; set; } = null!;
+
+    private string Path => $"/d/{View.Game.DisplayToken}";
+
+    /// <summary>Split in two so it can be read aloud or typed on a remote without losing place.</summary>
+    private string Formatted => View.Game.DisplayToken.Length == 8
+        ? $"{View.Game.DisplayToken[..4]} {View.Game.DisplayToken[4..]}"
+        : View.Game.DisplayToken;
+
+    private string ShortHost => new Uri(Nav.BaseUri).Authority;
+}

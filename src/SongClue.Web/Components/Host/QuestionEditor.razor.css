@@ -1,0 +1,192 @@
+/* Collapsed by default: nineteen expanded question forms would be unnavigable, and the
+   summary line carries enough (number, prompt, value) to find the one he wants. */
+.qe {
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-850);
+}
+
+.qe-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    min-height: 48px;
+    padding: 0 var(--gap);
+    cursor: pointer;
+    list-style: none;
+}
+
+.qe-summary::-webkit-details-marker {
+    display: none;
+}
+
+.qe-num {
+    flex: 0 0 auto;
+    min-width: 34px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--brass);
+}
+
+.qe-preview {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.92rem;
+}
+
+.qe-empty {
+    color: var(--paper-faint);
+    font-style: italic;
+}
+
+.qe-pts {
+    flex: 0 0 auto;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--paper-dim);
+}
+
+.qe-caret {
+    flex: 0 0 auto;
+    color: var(--paper-faint);
+}
+
+.qe-body {
+    padding: var(--gap);
+    border-top: 1px solid var(--ink-600);
+}
+
+.qe-label {
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--paper-faint);
+}
+
+.qe-two {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--gap);
+}
+
+@media (min-width: 560px) {
+    .qe-two {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.qe-part,
+.qe-add-bonus {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.qe-part-num {
+    flex: 0 0 auto;
+    width: 20px;
+    font-size: 0.82rem;
+    color: var(--paper-faint);
+    text-align: right;
+}
+
+.qe-part-pts {
+    flex: 0 0 auto;
+    width: 72px;
+    text-align: center;
+}
+
+.qe-part-x {
+    flex: 0 0 auto;
+    min-width: 38px;
+    padding: 0;
+    color: var(--paper-faint);
+}
+
+.qe-part-x:hover {
+    color: var(--terracotta-bright);
+}
+
+.qe-notes {
+    min-height: 64px;
+}
+
+.qe-points {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: var(--gap-sm);
+}
+
+/* Two big choices rather than a dropdown: this is a decision he makes per question and
+   wants to see the current state of at a glance. */
+.qe-modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.qe-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-height: 52px;
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius);
+    background: var(--ink-700);
+    color: var(--paper-dim);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.qe-mode.is-on {
+    border-color: var(--brass);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+}
+
+.qe-mode-sub {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--paper-faint);
+}
+
+.qe-warn {
+    font-size: 0.82rem;
+    color: var(--terracotta-bright);
+}
+
+.qe-hint {
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+.qe-total {
+    font-size: 0.92rem;
+    color: var(--paper-dim);
+}
+
+.qe-check,
+.qe-saved {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    font-size: 0.86rem;
+    color: var(--paper-dim);
+}
+
+.qe-check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--brass);
+}
+
+.qe-saved {
+    color: var(--sage-bright);
+}

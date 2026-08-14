@@ -1,0 +1,45 @@
+.g-back {
+    font-size: 0.82rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--paper-faint);
+}
+
+.g-back:hover {
+    color: var(--brass-bright);
+}
+
+.g-title {
+    font-size: clamp(1.8rem, 5.5vw, 2.4rem);
+    letter-spacing: -0.03em;
+}
+
+.g-todo {
+    border-color: var(--brass-deep);
+    background: var(--brass-wash);
+    font-size: 0.9rem;
+}
+
+.g-round {
+    border-color: var(--ink-500);
+}
+
+.g-round-pts {
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.g-check {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    font-size: 0.86rem;
+    color: var(--paper-dim);
+}
+
+.g-check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--brass);
+}

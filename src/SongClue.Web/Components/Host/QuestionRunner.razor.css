@@ -1,0 +1,142 @@
+.run-heading {
+    font-size: 1.4rem;
+}
+
+.no-margin {
+    margin: 0;
+}
+
+.run-position {
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.run-theme {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--brass-bright);
+    line-height: 1.15;
+}
+
+/* Sized to be read at arm's length in low light while he's also talking. */
+.run-prompt {
+    margin: 0;
+    font-size: 1.15rem;
+    line-height: 1.45;
+}
+
+.run-worth {
+    gap: 6px;
+}
+
+.run-clue-note {
+    font-size: 0.9rem;
+}
+
+.run-answers {
+    /* Terracotta edge marks this as the one panel players must not see. */
+    border-color: var(--brass-deep);
+}
+
+.run-answers-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.run-answers-summary::-webkit-details-marker {
+    display: none;
+}
+
+.run-answers-body {
+    padding-top: var(--gap);
+    margin-top: var(--gap-sm);
+    border-top: 1px solid var(--ink-600);
+}
+
+.run-answer-line {
+    display: grid;
+    grid-template-columns: 66px 1fr;
+    gap: var(--gap-sm);
+    align-items: start;
+    font-size: 1rem;
+}
+
+.run-answer-line > .faint {
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding-top: 3px;
+}
+
+.run-parts {
+    margin: 0;
+    padding-left: 1.2em;
+    display: grid;
+    gap: 2px;
+}
+
+.run-notes {
+    padding: var(--gap-sm) var(--gap);
+    border-left: 3px solid var(--brass);
+    background: var(--brass-wash);
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    color: var(--paper-dim);
+}
+
+.run-display-actions {
+    gap: var(--gap-sm);
+}
+
+.run-display-code {
+    padding: 2px 8px;
+    border: 1px solid var(--brass-deep);
+    border-radius: var(--radius-sm);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+    font-size: 0.8rem;
+    font-weight: 750;
+    letter-spacing: 0.1em;
+}
+
+.run-display-link {
+    font-size: 0.76rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--paper-faint);
+}
+
+.run-display-link:hover {
+    color: var(--brass-bright);
+}
+
+.run-scenes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    gap: 6px;
+}
+
+.run-scene.is-active {
+    border-color: var(--brass);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+}
+
+.run-move {
+    gap: var(--gap-sm);
+}
+
+.run-score-count {
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(0, 0, 0, 0.22);
+    font-size: 0.82rem;
+    font-weight: 700;
+}

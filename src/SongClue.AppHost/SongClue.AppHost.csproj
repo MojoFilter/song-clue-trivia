@@ -1,0 +1,21 @@
+<!-- SDK version must match the Aspire.Hosting.* package versions below: the SDK supplies the
+     DCP orchestrator, and an older one refuses to run a newer hosting model. -->
+<Project Sdk="Aspire.AppHost.Sdk/13.4.6">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>75acb1e7-ca82-42aa-9fb4-bc7718a22728</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.4.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SongClue.Web\SongClue.Web.csproj" />
+  </ItemGroup>
+
+</Project>

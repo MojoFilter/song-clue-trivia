@@ -1,0 +1,215 @@
+@using SongClue.Core.Entities
+@using SongClue.Web.Services
+@inject RegistrationService Registration
+@inject IJSRuntime Js
+
+<div class="stack">
+    <div class="reg-entry panel panel-tight stack-sm">
+        <div class="row">
+            <input @ref="_nameInput"
+                   class="input input-lg grow"
+                   placeholder="Team name"
+                   autocomplete="off"
+                   autocapitalize="words"
+                   spellcheck="false"
+                   enterkeyhint="done"
+                   value="@_typed"
+                   @oninput="OnTypedAsync"
+                   @onkeydown="OnKeyDownAsync" />
+            <button class="btn btn-primary reg-add" @onclick="() => AddTypedAsync()" disabled="@(!CanAdd)">
+                Add
+            </button>
+        </div>
+
+        @if (_suggestions.Count > 0)
+        {
+            <div class="stack-sm">
+                <span class="faint reg-hint">Returning teams — tap to register</span>
+                <div class="row wrap">
+                    @foreach (var suggestion in _suggestions)
+                    {
+                        <button type="button"
+                                class="btn btn-sm reg-suggestion @(suggestion.AlreadyRegistered ? "is-taken" : null)"
+                                disabled="@suggestion.AlreadyRegistered"
+                                @onclick="() => AddExistingAsync(suggestion)">
+                            @suggestion.Name
+                            @if (suggestion.AlreadyRegistered)
+                            {
+                                <span class="faint">· in</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (_message is not null)
+        {
+            <div class="reg-message @(_messageIsWarning ? "is-warning" : null)">@_message</div>
+        }
+    </div>
+
+    @if (View.Teams.Count == 0)
+    {
+        <div class="empty">
+            No teams yet. Type a name and hit <strong>Add</strong> — or press Enter.
+        </div>
+    }
+    else
+    {
+        <div class="row-between reg-tally">
+            <span class="eyebrow">@View.Teams.Count registered</span>
+            <span class="faint tabular">@View.Teams.Sum(t => t.PlayerCount) players</span>
+        </div>
+
+        <div class="stack-sm">
+            @foreach (var gameTeam in View.Teams.Reverse())
+            {
+                var scored = gameTeam.Responses.Count > 0;
+
+                <div class="reg-row" @key="gameTeam.Id">
+                    <span class="reg-order tabular">@gameTeam.RegistrationOrder</span>
+
+                    <div class="grow truncate">
+                        <div class="reg-name truncate" title="@gameTeam.Team?.Name">@gameTeam.Team?.Name</div>
+                        @if (scored)
+                        {
+                            <div class="faint reg-row-sub">
+                                @gameTeam.Responses.Count scored · @View.PointsFor(gameTeam.Id) pts
+                            </div>
+                        }
+                    </div>
+
+                    <div class="row reg-players">
+                        <button type="button"
+                                class="btn btn-sm reg-step"
+                                aria-label="@($"Fewer players on {gameTeam.Team?.Name}")"
+                                disabled="@(gameTeam.PlayerCount <= 1)"
+                                @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount - 1)">−</button>
+                        <span class="reg-count tabular">@gameTeam.PlayerCount</span>
+                        <button type="button"
+                                class="btn btn-sm reg-step"
+                                aria-label="@($"More players on {gameTeam.Team?.Name}")"
+                                @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount + 1)">+</button>
+                    </div>
+
+                    @if (!scored)
+                    {
+                        <button type="button"
+                                class="btn btn-ghost btn-sm reg-remove"
+                                aria-label="@($"Remove {gameTeam.Team?.Name}")"
+                                @onclick="() => RemoveAsync(gameTeam)">✕</button>
+                    }
+                    else
+                    {
+                        <span class="reg-locked" title="Already scored — cannot be removed" aria-hidden="true">🔒</span>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GameView View { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private ElementReference _nameInput;
+    private string _typed = string.Empty;
+    private List<TeamSuggestion> _suggestions = [];
+    private string? _message;
+    private bool _messageIsWarning;
+
+    private bool CanAdd => !string.IsNullOrWhiteSpace(_typed);
+
+    private async Task OnTypedAsync(ChangeEventArgs e)
+    {
+        _typed = e.Value?.ToString() ?? string.Empty;
+        _message = null;
+
+        _suggestions = await Registration.SuggestAsync(View.Game.Id, _typed);
+    }
+
+    /// <summary>
+    /// Enter submits. The host is typing with one hand while people talk at him, so reaching for
+    /// a button between every team would cost more than the typing does.
+    /// </summary>
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or "NumpadEnter")
+        {
+            await AddTypedAsync();
+        }
+    }
+
+    private async Task AddTypedAsync()
+    {
+        if (!CanAdd)
+        {
+            return;
+        }
+
+        var result = await Registration.RegisterAsync(View.Game.Id, _typed);
+
+        await AfterRegisterAsync(result);
+    }
+
+    private async Task AddExistingAsync(TeamSuggestion suggestion)
+    {
+        var result = await Registration.RegisterExistingAsync(View.Game.Id, suggestion.TeamId);
+
+        await AfterRegisterAsync(result);
+    }
+
+    private async Task AfterRegisterAsync(RegistrationResult result)
+    {
+        _messageIsWarning = result.Outcome != RegistrationOutcome.Registered;
+        _message = result.Outcome == RegistrationOutcome.Registered
+            ? $"Added {result.GameTeam?.Team?.Name}."
+            : result.Message;
+
+        if (result.Outcome == RegistrationOutcome.Registered)
+        {
+            // Clear and refocus so the next name can be typed immediately.
+            _typed = string.Empty;
+            _suggestions = [];
+        }
+
+        await OnChanged.InvokeAsync();
+        await FocusInputAsync();
+    }
+
+    private async Task SetPlayersAsync(GameTeam gameTeam, int playerCount)
+    {
+        await Registration.SetPlayerCountAsync(gameTeam.Id, playerCount);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task RemoveAsync(GameTeam gameTeam)
+    {
+        if (!await Registration.UnregisterAsync(gameTeam.Id))
+        {
+            _message = "That team has already been scored, so it can’t be removed.";
+            _messageIsWarning = true;
+
+            return;
+        }
+
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task FocusInputAsync()
+    {
+        try
+        {
+            await _nameInput.FocusAsync(preventScroll: true);
+        }
+        catch (JSException)
+        {
+            // The element can be gone if the section changed underneath us. Not worth surfacing.
+        }
+    }
+}

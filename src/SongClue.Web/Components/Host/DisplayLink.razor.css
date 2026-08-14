@@ -1,0 +1,19 @@
+.link {
+    border-color: var(--ink-500);
+}
+
+.link-code {
+    padding: 3px 10px;
+    border: 1px solid var(--brass-deep);
+    border-radius: var(--radius-sm);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+    font-size: 1rem;
+    font-weight: 750;
+    letter-spacing: 0.12em;
+}
+
+.link-note {
+    font-size: 0.82rem;
+    line-height: 1.5;
+}

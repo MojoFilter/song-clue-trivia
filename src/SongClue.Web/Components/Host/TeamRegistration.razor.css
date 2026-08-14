@@ -1,0 +1,121 @@
+/* Entry stays pinned at the top of the scrolling body: with twenty teams already
+   in the list, the field must never be somewhere he has to scroll back up to. */
+.reg-entry {
+    position: sticky;
+    top: calc(var(--gap) * -1);
+    z-index: 5;
+    background: var(--ink-800);
+    box-shadow: var(--shadow-panel);
+}
+
+.reg-add {
+    flex: 0 0 auto;
+    min-height: var(--tap-lg);
+    padding: 0 var(--gap-md);
+}
+
+.reg-hint {
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.reg-suggestion {
+    border-color: var(--brass-deep);
+    color: var(--brass-bright);
+}
+
+.reg-suggestion.is-taken {
+    border-color: var(--ink-500);
+    color: var(--paper-faint);
+    opacity: 0.65;
+}
+
+.reg-message {
+    font-size: 0.88rem;
+    color: var(--sage-bright);
+}
+
+.reg-message.is-warning {
+    color: var(--terracotta-bright);
+}
+
+.reg-tally {
+    padding: 0 var(--gap-xs);
+}
+
+/* Newest registration renders first, so the team he just added is the one he can
+   see and correct without scrolling. */
+.reg-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+}
+
+.reg-order {
+    flex: 0 0 auto;
+    width: 26px;
+    color: var(--paper-faint);
+    font-size: 0.82rem;
+    text-align: right;
+}
+
+.reg-name {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.reg-row-sub {
+    font-size: 0.74rem;
+}
+
+/* Kept deliberately compact. The team name is the one thing he has to read at a
+   glance, so the controls give up width to it rather than the other way round. */
+.reg-players {
+    flex: 0 0 auto;
+    gap: 1px;
+}
+
+.reg-step {
+    min-width: 34px;
+    min-height: 40px;
+    padding: 0;
+    font-size: 1.05rem;
+    line-height: 1;
+}
+
+.reg-count {
+    min-width: 20px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.reg-remove {
+    flex: 0 0 auto;
+    min-width: 32px;
+    min-height: 40px;
+    padding: 0;
+    color: var(--paper-faint);
+}
+
+.reg-remove:hover {
+    color: var(--terracotta-bright);
+}
+
+.reg-locked {
+    flex: 0 0 auto;
+    width: 32px;
+    font-size: 0.8rem;
+    text-align: center;
+    opacity: 0.5;
+}
+
+.reg-row {
+    padding-left: var(--gap-sm);
+    padding-right: var(--gap-sm);
+}

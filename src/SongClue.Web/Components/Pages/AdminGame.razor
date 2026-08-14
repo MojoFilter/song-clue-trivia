@@ -1,0 +1,153 @@
+@page "/admin/game/{GameId:guid}"
+@using SongClue.Core.Entities
+@using SongClue.Core.Scoring
+@using SongClue.Web.Components.Host
+@using SongClue.Web.Services
+@inject AuthoringService Authoring
+
+<PageTitle>Questions · SongClue Trivia</PageTitle>
+
+<div class="page-pad center-narrow stack">
+    @if (_game is null)
+    {
+        <div class="empty">@(_loaded ? "Game not found." : "Loading…")</div>
+    }
+    else
+    {
+        <header class="stack-sm">
+            <a class="faint g-back" href="@($"/admin/season/{_game.SeasonId}")">‹ @(_game.Season?.Name ?? "Season")</a>
+            <h1 class="g-title">@(_game.Season?.Venue?.Name ?? "No venue")</h1>
+            <div class="row wrap">
+                <span class="muted">@_game.ScheduledFor.ToLocalTime().ToString("ddd d MMM yyyy, h:mm tt")</span>
+                <span class="badge @(_written == _total ? "badge-good" : null)">@_written / @_total written</span>
+                <span class="badge">@_points points</span>
+            </div>
+        </header>
+
+        @if (_written < _total)
+        {
+            <div class="panel panel-tight g-todo">
+                @(_total - _written) @((_total - _written) == 1 ? "question" : "questions") still need a prompt.
+                Unwritten questions still work on the night — they just show up blank on the monitor.
+            </div>
+        }
+
+        @foreach (var round in _game.Rounds)
+        {
+            var isFinalRound = round.Questions.Any(q => q.Kind == QuestionKind.Final);
+
+            <section class="g-round panel stack" @key="round.Id">
+                <div class="row-between wrap">
+                    <span class="eyebrow">
+                        @if (isFinalRound)
+                        {
+                            <span>The final</span>
+                        }
+                        else
+                        {
+                            <span>Half @round.Half · Round @round.Ordinal</span>
+                        }
+                    </span>
+                    <span class="faint g-round-pts">
+                        @round.Questions.Sum(ScoreRules.MaxPoints) pts
+                    </span>
+                </div>
+
+                <div class="field">
+                    <label for="@($"theme-{round.Id}")">Theme</label>
+                    <input id="@($"theme-{round.Id}")"
+                           class="input"
+                           placeholder="What ties these questions together?"
+                           value="@round.Theme"
+                           @onchange="e => SaveThemeAsync(round, e.Value?.ToString() ?? string.Empty)" />
+                </div>
+
+                <label class="g-check">
+                    <input type="checkbox"
+                           checked="@round.RevealThemeUpFront"
+                           @onchange="e => SaveRevealAsync(round, (bool)(e.Value ?? true))" />
+                    <span>Show the theme on the monitor before the questions</span>
+                </label>
+
+                @foreach (var question in round.Questions)
+                {
+                    <QuestionEditor Question="question"
+                                    Number="@QuestionNumber(question)"
+                                    OnSaved="ReloadAsync"
+                                    @key="question.Id" />
+                }
+            </section>
+        }
+
+        @if (_game.Status == GameStatus.Draft)
+        {
+            <button class="btn btn-primary btn-hero btn-block" @onclick="OpenForPlayAsync">
+                Mark ready for game night
+            </button>
+        }
+        else
+        {
+            <a class="btn btn-hero btn-block" href="@($"/host/{_game.Id}")">Open the host console</a>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid GameId { get; set; }
+
+    private Game? _game;
+    private bool _loaded;
+    private int _written;
+    private int _total;
+    private int _points;
+    private Dictionary<Guid, int> _numbers = [];
+
+    protected override async Task OnParametersSetAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        _game = await Authoring.GetGameForEditingAsync(GameId);
+        _loaded = true;
+
+        if (_game is null)
+        {
+            return;
+        }
+
+        var questions = _game.Rounds
+            .OrderBy(r => r.Half)
+            .ThenBy(r => r.Ordinal)
+            .SelectMany(r => r.Questions.OrderBy(q => q.Ordinal))
+            .ToList();
+
+        _total = questions.Count;
+        _written = questions.Count(q => !string.IsNullOrWhiteSpace(q.Prompt));
+        _points = questions.Sum(ScoreRules.MaxPoints);
+
+        // Play-order numbering, so a question's label here matches what the host console shows.
+        _numbers = questions
+            .Select((q, index) => (q.Id, Number: index + 1))
+            .ToDictionary(x => x.Id, x => x.Number);
+    }
+
+    private int QuestionNumber(Question question) => _numbers.GetValueOrDefault(question.Id);
+
+    private async Task SaveThemeAsync(Round round, string theme)
+    {
+        await Authoring.SaveRoundAsync(round.Id, theme, round.RevealThemeUpFront);
+        await ReloadAsync();
+    }
+
+    private async Task SaveRevealAsync(Round round, bool reveal)
+    {
+        await Authoring.SaveRoundAsync(round.Id, round.Theme, reveal);
+        await ReloadAsync();
+    }
+
+    private async Task OpenForPlayAsync()
+    {
+        await Authoring.OpenForPlayAsync(GameId);
+        await ReloadAsync();
+    }
+}

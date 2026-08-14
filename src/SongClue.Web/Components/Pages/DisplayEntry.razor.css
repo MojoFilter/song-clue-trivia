@@ -1,0 +1,88 @@
+/* Mirrors Display.razor.css so the two screens feel like one surface. Scoped CSS means the
+   shared class names can't leak between them. */
+.dsp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 100dvh;
+    padding: clamp(24px, 4vw, 72px);
+    background:
+        radial-gradient(ellipse at 20% 0%, rgba(200, 134, 42, 0.10), transparent 55%),
+        var(--ink-900);
+}
+
+.dsp-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(12px, 1.8vw, 28px);
+    text-align: center;
+}
+
+.dsp-brand {
+    font-size: clamp(2.2rem, 6vw, 5rem);
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    background: linear-gradient(180deg, var(--paper), var(--brass));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.dsp-lead {
+    margin: 0;
+    font-size: clamp(1rem, 2.2vw, 1.8rem);
+    color: var(--paper-dim);
+}
+
+.entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: center;
+    gap: var(--gap);
+}
+
+/* Wide letter spacing and a monospaced feel so a half-entered code is easy to
+   proof-read from a distance. */
+.entry-input {
+    min-width: min(420px, 80vw);
+    min-height: clamp(58px, 7vw, 88px);
+    padding: 0 clamp(14px, 2vw, 28px);
+    border: 2px solid var(--ink-500);
+    border-radius: var(--radius);
+    background: var(--ink-850);
+    color: var(--paper);
+    font-family: var(--font-num);
+    font-size: clamp(1.6rem, 4vw, 3rem);
+    font-weight: 750;
+    letter-spacing: 0.22em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.entry-input::placeholder {
+    color: var(--ink-400);
+    letter-spacing: 0.22em;
+}
+
+.entry-input:focus {
+    border-color: var(--brass);
+    outline: none;
+    box-shadow: 0 0 0 4px var(--brass-wash);
+}
+
+.entry-go {
+    min-height: clamp(58px, 7vw, 88px);
+    padding: 0 clamp(20px, 3vw, 42px);
+    font-size: clamp(1rem, 1.8vw, 1.5rem);
+}
+
+.entry-error {
+    margin: 0;
+    font-size: clamp(0.9rem, 1.5vw, 1.25rem);
+    color: var(--terracotta-bright);
+}

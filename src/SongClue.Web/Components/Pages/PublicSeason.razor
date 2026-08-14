@@ -1,0 +1,118 @@
+@page "/s/{Slug}"
+@using SongClue.Web.Services
+@inject SeasonService Seasons
+
+@* Venue in the tab title too: concurrent seasons share names, so "Fall 2026" alone would give
+   three identical tabs. *@
+<PageTitle>
+    @(_page is null
+        ? "Season"
+        : $"{_page.Season.Venue?.Name ?? "SongClue"} · {_page.Season.Name}")
+</PageTitle>
+
+<div class="page-pad center-narrow stack">
+    @if (_page is null)
+    {
+        <div class="empty">@(_loaded ? "That season could not be found." : "Loading…")</div>
+    }
+    else
+    {
+        @* Venue leads: several seasons run at once, so it's the venue that tells a player which
+           board this is. *@
+        <header class="stack-sm">
+            <span class="eyebrow">SongClue Trivia · Gypsy Sparrow</span>
+            <h1 class="season-title">@(_page.Season.Venue?.Name ?? "SongClue Trivia")</h1>
+            <p class="muted no-margin">
+                @_page.Season.Name
+                · @_page.CompletedGames.Count of @_page.Season.GameCount games played
+                @if (_page.Season.PrizeNotes is { Length: > 0 } prize)
+                {
+                    <span> · @prize</span>
+                }
+            </p>
+        </header>
+
+        @* The one place the "don't encourage phones" rule becomes visible to players. *@
+        @if (_page.LiveGameInProgress)
+        {
+            <div class="season-live panel panel-tight">
+                <span class="badge badge-live">Game on now</span>
+                Tonight’s scores go up once the game wraps. Eyes on the screen — not your phone.
+            </div>
+        }
+
+        <section class="stack-sm">
+            <h2 class="season-heading">Season standings</h2>
+
+            @if (_page.Standings.Count == 0)
+            {
+                <div class="empty">No completed games yet. Standings appear after the first night.</div>
+            }
+            else
+            {
+                <div class="stack-sm">
+                    @foreach (var row in _page.Standings)
+                    {
+                        <div class="season-row @(row.Rank == 1 ? "is-leader" : null)" @key="row.TeamId">
+                            <span class="season-rank tabular">@row.Rank</span>
+                            <div class="grow truncate">
+                                <div class="season-team truncate">@row.TeamName</div>
+                                <div class="faint season-meta">
+                                    @row.GamesPlayed @(row.GamesPlayed == 1 ? "game" : "games")
+                                    · best @row.BestGamePoints
+                                </div>
+                            </div>
+                            <span class="season-points tabular">@row.Points</span>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        @if (_page.UpcomingGames.Count > 0)
+        {
+            <section class="stack-sm">
+                <h2 class="season-heading">Coming up</h2>
+                <div class="stack-sm">
+                    @foreach (var game in _page.UpcomingGames)
+                    {
+                        <div class="season-date row-between wrap" @key="game.Id">
+                            <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
+                            <span class="muted">@game.ScheduledFor.ToLocalTime().ToString("h:mm tt")</span>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (_page.CompletedGames.Count > 0)
+        {
+            <section class="stack-sm">
+                <h2 class="season-heading">Results so far</h2>
+                <div class="stack-sm">
+                    @foreach (var game in _page.CompletedGames)
+                    {
+                        <div class="season-date row-between wrap" @key="game.Id">
+                            <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
+                            <span class="muted">@game.GameTeams.Count teams</span>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Slug { get; set; } = string.Empty;
+
+    private SeasonPage? _page;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _page = await Seasons.GetPublicPageAsync(Slug);
+        _loaded = true;
+    }
+}

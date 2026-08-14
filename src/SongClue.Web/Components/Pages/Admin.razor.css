@@ -1,0 +1,56 @@
+.admin-title {
+    font-size: clamp(1.9rem, 6vw, 2.5rem);
+    letter-spacing: -0.03em;
+}
+
+.admin-heading {
+    font-size: 1.05rem;
+    color: var(--paper-dim);
+}
+
+.no-margin {
+    margin: 0;
+}
+
+.admin-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+    color: var(--paper);
+    text-decoration: none;
+}
+
+.admin-row:not(.is-static):hover {
+    border-color: var(--brass);
+    background: var(--ink-700);
+    text-decoration: none;
+}
+
+.admin-meta {
+    font-size: 0.78rem;
+}
+
+.admin-go {
+    flex: 0 0 auto;
+    font-size: 1.6rem;
+    line-height: 1;
+    color: var(--brass);
+}
+
+/* Two-up on anything wider than a phone; stacked below, where side-by-side date and
+   number fields get too narrow to tap reliably. */
+.admin-two {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--gap);
+}
+
+@media (min-width: 520px) {
+    .admin-two {
+        grid-template-columns: 2fr 1fr;
+    }
+}

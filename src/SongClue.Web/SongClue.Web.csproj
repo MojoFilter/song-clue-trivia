@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SongClue.Core\SongClue.Core.csproj" />
+    <ProjectReference Include="..\SongClue.ServiceDefaults\SongClue.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,86 @@
+@page "/d"
+@using SongClue.Core.Games
+@using SongClue.Web.Services
+@layout DisplayLayout
+@inject GameSessionService Session
+@inject NavigationManager Nav
+
+<PageTitle>Connect a display</PageTitle>
+
+@* Sized for a TV: the code gets typed with a directional remote, so the field is large, the
+   alphabet is forgiving, and there is nothing else on screen to tab through by accident. *@
+<div class="dsp dsp-center">
+    <div class="dsp-brand">SongClue Trivia</div>
+    <p class="dsp-lead">Enter the code from the host’s screen</p>
+
+    <div class="entry">
+        <input class="entry-input"
+               placeholder="XXXXXXXX"
+               maxlength="12"
+               autocomplete="off"
+               autocapitalize="characters"
+               spellcheck="false"
+               autofocus
+               value="@_code"
+               @oninput="OnInput"
+               @onkeydown="OnKeyDown" />
+
+        <button class="btn btn-primary entry-go" disabled="@(_code.Length < 8 || _busy)" @onclick="ConnectAsync">
+            @(_busy ? "Connecting…" : "Connect")
+        </button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <p class="entry-error">@_error</p>
+    }
+</div>
+
+@code {
+    private string _code = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        // Normalise as he types, so a stray dash or space from a remote keyboard never blocks it.
+        _code = DisplayCode.Normalize(e.Value?.ToString());
+        _error = null;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or "NumpadEnter")
+        {
+            await ConnectAsync();
+        }
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (_code.Length < 8)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            var game = await Session.FindByDisplayTokenAsync(_code);
+
+            if (game is null)
+            {
+                _error = "No game found for that code. Check the host’s screen and try again.";
+
+                return;
+            }
+
+            Nav.NavigateTo($"/d/{_code}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,479 @@
+/* ==========================================================================
+   SongClue Trivia — design tokens and base styles
+
+   Built dark-first on purpose. Every surface here is used in a dim pub: the
+   host is looking at a phone between reading questions, and the venue monitor
+   is read from across a room. Warm charcoals and a brass accent pick up the
+   earth-tone palette of the Gypsy Sparrow brand while staying high contrast.
+   ========================================================================== */
+
+:root {
+    /* Warm charcoals rather than neutral greys — a pure-grey UI reads cold and
+       clinical next to stage lighting. */
+    --ink-900: #0d0b09;
+    --ink-850: #131010;
+    --ink-800: #1a1613;
+    --ink-700: #241d18;
+    --ink-600: #322820;
+    --ink-500: #43362c;
+    --ink-400: #5a4a3c;
+
+    --paper: #f6f0e6;
+    --paper-dim: #bfb2a0;
+    --paper-faint: #857868;
+
+    /* Brass: stage light, guitar hardware, whiskey. The one accent that carries
+       identity, so it is reserved for primary actions and live state. */
+    --brass: #c8862a;
+    --brass-bright: #eda941;
+    --brass-deep: #8a5a15;
+    --brass-wash: rgba(200, 134, 42, 0.14);
+
+    /* Sage reads as "correct" without the traffic-light green that would clash
+       with the warm palette. */
+    --sage: #6f9b6e;
+    --sage-bright: #96c894;
+    --sage-wash: rgba(111, 155, 110, 0.16);
+
+    --terracotta: #b5533c;
+    --terracotta-bright: #d97056;
+    --terracotta-wash: rgba(181, 83, 60, 0.16);
+
+    --radius-sm: 6px;
+    --radius: 10px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+
+    /* Touch targets. 56px is the floor for anything tapped mid-game; the host is
+       standing, holding paper, and not looking closely. */
+    --tap: 56px;
+    --tap-lg: 68px;
+
+    --gap-xs: 4px;
+    --gap-sm: 8px;
+    --gap: 14px;
+    --gap-md: 20px;
+    --gap-lg: 32px;
+
+    --shadow-raise: 0 2px 0 rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.45);
+
+    --font: "Segoe UI Variable Display", "Segoe UI", -apple-system,
+        BlinkMacSystemFont, system-ui, "Helvetica Neue", Arial, sans-serif;
+    --font-num: "Segoe UI Variable Display", "SF Pro Display", system-ui, sans-serif;
+
+    --speed: 120ms;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    /* The host console is full-height with its own internal scrolling; letting the
+       page itself bounce would move buttons out from under his thumb. */
+    height: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    height: 100%;
+    margin: 0;
+    background: var(--ink-900);
+    color: var(--paper);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.45;
+    /* Stops iOS from zooming when the registration field is focused. */
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+    margin: 0;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+}
+
+p {
+    margin: 0 0 var(--gap);
+}
+
+a {
+    color: var(--brass-bright);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+/* Never remove focus rings — the host may be using a keyboard on a laptop, and
+   the authoring screens are keyboard-heavy by nature. */
+:focus-visible {
+    outline: 2px solid var(--brass-bright);
+    outline-offset: 2px;
+}
+
+/* ---------- Layout primitives ---------- */
+
+.app-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}
+
+.page-pad {
+    padding: var(--gap-md);
+}
+
+@media (max-width: 640px) {
+    .page-pad {
+        padding: var(--gap);
+    }
+}
+
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+}
+
+.stack-sm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+}
+
+.row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-sm);
+}
+
+.wrap {
+    flex-wrap: wrap;
+}
+
+.grow {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.center-narrow {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+/* ---------- Typography helpers ---------- */
+
+.eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brass);
+}
+
+.muted {
+    color: var(--paper-dim);
+}
+
+.faint {
+    color: var(--paper-faint);
+}
+
+.tabular {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+}
+
+.truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---------- Surfaces ---------- */
+
+.panel {
+    background: var(--ink-800);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius-lg);
+    padding: var(--gap-md);
+}
+
+.panel-tight {
+    padding: var(--gap);
+}
+
+.panel-flush {
+    padding: 0;
+    overflow: hidden;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-sm);
+    min-height: var(--tap);
+    padding: 0 var(--gap-md);
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius);
+    background: var(--ink-700);
+    color: var(--paper);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    /* Kills the 300ms tap delay and the double-tap-to-zoom gesture, both of which
+       make rapid scoring feel broken on a phone. */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--speed) ease, border-color var(--speed) ease,
+        transform var(--speed) ease;
+}
+
+.btn:hover:not(:disabled) {
+    background: var(--ink-600);
+    border-color: var(--ink-400);
+}
+
+.btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.btn-primary {
+    background: var(--brass);
+    border-color: var(--brass-bright);
+    color: #1a1204;
+    font-weight: 700;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--brass-bright);
+    border-color: var(--brass-bright);
+}
+
+.btn-good {
+    background: var(--sage);
+    border-color: var(--sage-bright);
+    color: #0c1a0c;
+    font-weight: 700;
+}
+
+.btn-good:hover:not(:disabled) {
+    background: var(--sage-bright);
+}
+
+.btn-danger {
+    background: transparent;
+    border-color: var(--terracotta);
+    color: var(--terracotta-bright);
+}
+
+.btn-danger:hover:not(:disabled) {
+    background: var(--terracotta-wash);
+}
+
+.btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--paper-dim);
+}
+
+.btn-ghost:hover:not(:disabled) {
+    background: var(--ink-700);
+    color: var(--paper);
+}
+
+.btn-sm {
+    min-height: 40px;
+    padding: 0 var(--gap);
+    font-size: 0.88rem;
+}
+
+.btn-block {
+    width: 100%;
+}
+
+/* The one-tap extremes in stack scoring. Deliberately oversized: these two
+   buttons absorb most of the taps in a night. */
+.btn-hero {
+    min-height: var(--tap-lg);
+    font-size: 1.05rem;
+    letter-spacing: 0.01em;
+}
+
+/* ---------- Form controls ---------- */
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-xs);
+}
+
+.field > label {
+    font-size: 0.78rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--paper-faint);
+}
+
+.input,
+.select,
+.textarea {
+    width: 100%;
+    min-height: var(--tap);
+    padding: 0 var(--gap);
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius);
+    background: var(--ink-850);
+    color: var(--paper);
+    font: inherit;
+    /* 16px minimum stops mobile Safari zooming on focus. */
+    font-size: 16px;
+}
+
+.textarea {
+    min-height: 96px;
+    padding: var(--gap-sm) var(--gap);
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.input::placeholder {
+    color: var(--paper-faint);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+    border-color: var(--brass);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--brass-wash);
+}
+
+.input-lg {
+    min-height: var(--tap-lg);
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+/* ---------- Badges and pills ---------- */
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius-pill);
+    background: var(--ink-700);
+    font-size: 0.74rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+
+.badge-live {
+    border-color: var(--brass);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+}
+
+.badge-good {
+    border-color: var(--sage);
+    background: var(--sage-wash);
+    color: var(--sage-bright);
+}
+
+.badge-warn {
+    border-color: var(--terracotta);
+    background: var(--terracotta-wash);
+    color: var(--terracotta-bright);
+}
+
+.badge-demo {
+    border-color: var(--ink-400);
+    background: repeating-linear-gradient(
+        135deg,
+        var(--ink-700),
+        var(--ink-700) 6px,
+        var(--ink-600) 6px,
+        var(--ink-600) 12px
+    );
+    color: var(--paper-dim);
+}
+
+/* ---------- Empty state ---------- */
+
+.empty {
+    padding: var(--gap-lg) var(--gap-md);
+    border: 1px dashed var(--ink-500);
+    border-radius: var(--radius-lg);
+    color: var(--paper-dim);
+    text-align: center;
+}
+
+/* ---------- Blazor's own UI ---------- */
+
+#blazor-error-ui {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 1000;
+    display: none;
+    width: 100%;
+    padding: var(--gap) var(--gap-md);
+    background: var(--terracotta);
+    color: #fff;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.5);
+}
+
+#blazor-error-ui .dismiss {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    cursor: pointer;
+}
+
+.reload {
+    color: #fff;
+    text-decoration: underline;
+}
+
+/* Reduced motion: the display screen animates between scenes, and nobody should
+   be forced to watch that. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

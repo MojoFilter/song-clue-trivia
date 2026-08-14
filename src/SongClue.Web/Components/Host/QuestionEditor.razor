@@ -1,0 +1,345 @@
+@using SongClue.Core.Entities
+@using SongClue.Core.Scoring
+@using SongClue.Web.Services
+@inject AuthoringService Authoring
+@* Question.ScoringMode decides whether this shows a component breakdown or a single value. *@
+
+<details class="qe" open="@_open">
+    <summary class="qe-summary" @onclick:preventDefault @onclick="() => _open = !_open">
+        <span class="qe-num tabular">Q@(Number)</span>
+        <span class="qe-preview truncate">
+            @if (string.IsNullOrWhiteSpace(Question.Prompt))
+            {
+                <span class="qe-empty">Not written yet</span>
+            }
+            else
+            {
+                @Question.Prompt
+            }
+        </span>
+        <span class="qe-pts tabular">@ScoreRules.MaxPoints(Question)</span>
+        <span class="qe-caret" aria-hidden="true">@(_open ? "▴" : "▾")</span>
+    </summary>
+
+    @if (_open)
+    {
+        <div class="qe-body stack">
+            <div class="field">
+                <label for="@($"prompt-{Question.Id}")">Question</label>
+                <textarea id="@($"prompt-{Question.Id}")"
+                          class="textarea"
+                          placeholder="What you read out to the room"
+                          @bind="_prompt"></textarea>
+            </div>
+
+            <div class="qe-two">
+                <div class="field">
+                    <label for="@($"artist-{Question.Id}")">Clue song artist</label>
+                    <input id="@($"artist-{Question.Id}")" class="input" @bind="_artist" />
+                </div>
+                <div class="field">
+                    <label for="@($"title-{Question.Id}")">Clue song title</label>
+                    <input id="@($"title-{Question.Id}")" class="input" @bind="_title" />
+                </div>
+            </div>
+
+            <div class="stack-sm">
+                <span class="qe-label">Scoring</span>
+                <div class="qe-modes">
+                    <button type="button"
+                            class="qe-mode @(_mode == ScoringMode.Components ? "is-on" : null)"
+                            @onclick="() => _mode = ScoringMode.Components">
+                        Break it down
+                        <span class="qe-mode-sub">artist, song, answer</span>
+                    </button>
+                    <button type="button"
+                            class="qe-mode @(_mode == ScoringMode.DirectTotal ? "is-on" : null)"
+                            @onclick="() => _mode = ScoringMode.DirectTotal">
+                        One number
+                        <span class="qe-mode-sub">just type what it earned</span>
+                    </button>
+                </div>
+                @if (_mode == ScoringMode.DirectTotal && Question.AnswerParts.Count > 0)
+                {
+                    <span class="qe-warn">
+                        Saving will drop this question's @Question.AnswerParts.Count answer parts.
+                    </span>
+                }
+            </div>
+
+            @if (_mode == ScoringMode.DirectTotal)
+            {
+                <div class="qe-two">
+                    <div class="field">
+                        <label for="@($"total-{Question.Id}")">Worth</label>
+                        <input id="@($"total-{Question.Id}")" class="input" type="number" min="0" max="500" @bind="_answerPoints" />
+                    </div>
+                    <div class="field">
+                        <label for="@($"fcd-{Question.Id}")">First all-correct</label>
+                        <input id="@($"fcd-{Question.Id}")" class="input" type="number" min="0" max="50" @bind="_firstCorrectPoints" />
+                    </div>
+                </div>
+                <span class="faint qe-hint">
+                    On the night you'll just tap the score this team earned, 0 to @_answerPoints.
+                    Change the answers or the weighting any week you like — nothing here needs updating.
+                </span>
+
+                <div class="field">
+                    <label for="@($"answers-{Question.Id}")">Answers</label>
+                    <textarea id="@($"answers-{Question.Id}")"
+                              class="textarea"
+                              placeholder="List them however you'll read them out"
+                              @bind="_answerText"></textarea>
+                </div>
+            }
+            else if (Question.AnswerParts.Count > 0)
+            {
+                <div class="stack-sm">
+                    <span class="qe-label">Answers — @_partEdits.Values.Sum(p => p.Points) pts total</span>
+
+                    @foreach (var part in Question.AnswerParts.OrderBy(p => p.Ordinal))
+                    {
+                        var edit = _partEdits[part.Id];
+
+                        <div class="qe-part" @key="part.Id">
+                            <span class="qe-part-num tabular">@part.Ordinal</span>
+                            <input class="input grow"
+                                   placeholder="@($"Answer {part.Ordinal}")"
+                                   value="@edit.Text"
+                                   @onchange="e => SetPartText(part.Id, e.Value?.ToString() ?? string.Empty)" />
+                            <input class="input qe-part-pts"
+                                   type="number"
+                                   min="0"
+                                   max="100"
+                                   value="@edit.Points"
+                                   @onchange="e => SetPartPoints(part.Id, e.Value?.ToString())" />
+                            <button type="button"
+                                    class="btn btn-ghost qe-part-x"
+                                    aria-label="@($"Remove answer {part.Ordinal}")"
+                                    @onclick="() => RemovePartAsync(part.Id)">✕</button>
+                        </div>
+                    }
+
+                    <button type="button" class="btn btn-sm" @onclick="AddPartAsync">Add an answer</button>
+                </div>
+            }
+            else
+            {
+                <div class="field">
+                    <label for="@($"answer-{Question.Id}")">Answer</label>
+                    <input id="@($"answer-{Question.Id}")" class="input" @bind="_answerText" />
+                </div>
+            }
+
+            <div class="field">
+                <label for="@($"notes-{Question.Id}")">Host notes</label>
+                <textarea id="@($"notes-{Question.Id}")"
+                          class="textarea qe-notes"
+                          placeholder="Acceptable alternates, pronunciation, common wrong answers"
+                          @bind="_hostNotes"></textarea>
+            </div>
+
+            <div class="stack-sm">
+                @if (_mode == ScoringMode.Components)
+                {
+                    <span class="qe-label">Points</span>
+                    <div class="qe-points">
+                        <div class="field">
+                            <label for="@($"ap-{Question.Id}")">Artist</label>
+                            <input id="@($"ap-{Question.Id}")" class="input" type="number" min="0" max="50" @bind="_artistPoints" />
+                        </div>
+                        <div class="field">
+                            <label for="@($"tp-{Question.Id}")">Song</label>
+                            <input id="@($"tp-{Question.Id}")" class="input" type="number" min="0" max="50" @bind="_titlePoints" />
+                        </div>
+                        @if (Question.AnswerParts.Count == 0)
+                        {
+                            <div class="field">
+                                <label for="@($"np-{Question.Id}")">Answer</label>
+                                <input id="@($"np-{Question.Id}")" class="input" type="number" min="0" max="500" @bind="_answerPoints" />
+                            </div>
+                        }
+                        <div class="field">
+                            <label for="@($"fc-{Question.Id}")">First all-correct</label>
+                            <input id="@($"fc-{Question.Id}")" class="input" type="number" min="0" max="50" @bind="_firstCorrectPoints" />
+                        </div>
+                    </div>
+                }
+
+                @* Live total, because the split is editable and getting it wrong is silent. *@
+                <span class="qe-total">
+                    Worth <strong>@LiveTotal</strong> points
+                    @if (_allowsFirstCorrect && _firstCorrectPoints > 0)
+                    {
+                        <span class="faint">(+@_firstCorrectPoints for arriving first)</span>
+                    }
+                </span>
+
+                <label class="qe-check">
+                    <input type="checkbox" @bind="_allowsFirstCorrect" />
+                    <span>Offer the first all-correct bonus on this question</span>
+                </label>
+            </div>
+
+            @if (Question.BonusAnswers.Count > 0)
+            {
+                <div class="stack-sm">
+                    <span class="qe-label">Bonus answers</span>
+                    @foreach (var bonus in Question.BonusAnswers)
+                    {
+                        <div class="qe-part" @key="bonus.Id">
+                            <span class="grow truncate">@bonus.Text</span>
+                            <span class="badge">+@bonus.Points</span>
+                            <button type="button"
+                                    class="btn btn-ghost qe-part-x"
+                                    aria-label="Remove bonus"
+                                    @onclick="() => RemoveBonusAsync(bonus.Id)">✕</button>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="qe-add-bonus">
+                <input class="input grow" placeholder="Extra bonus answer" @bind="_newBonusText" />
+                <input class="input qe-part-pts" type="number" min="0" max="100" @bind="_newBonusPoints" />
+                <button type="button"
+                        class="btn btn-sm"
+                        disabled="@string.IsNullOrWhiteSpace(_newBonusText)"
+                        @onclick="AddBonusAsync">Add</button>
+            </div>
+
+            <div class="row-between wrap">
+                <span class="faint qe-saved">@_status</span>
+                <button class="btn btn-primary" @onclick="SaveAsync">Save question</button>
+            </div>
+        </div>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired]
+    public Question Question { get; set; } = null!;
+
+    [Parameter]
+    public int Number { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    private bool _open;
+    private string? _status;
+
+    private string _prompt = string.Empty;
+    private string _artist = string.Empty;
+    private string _title = string.Empty;
+    private string _answerText = string.Empty;
+    private string _hostNotes = string.Empty;
+    private int _artistPoints;
+    private int _titlePoints;
+    private int _answerPoints;
+    private int _firstCorrectPoints;
+    private bool _allowsFirstCorrect;
+    private ScoringMode _mode;
+
+    private string _newBonusText = string.Empty;
+    private int _newBonusPoints = 1;
+
+    private Dictionary<Guid, AnswerPartEdit> _partEdits = [];
+
+    /// <summary>
+    /// Mirrors <c>ScoreRules.MaxPoints</c> over the unsaved form values, so the total updates as
+    /// he types instead of only after a save.
+    /// </summary>
+    private int LiveTotal => _mode == ScoringMode.DirectTotal
+        ? _answerPoints
+        : _artistPoints + _titlePoints + (Question.AnswerParts.Count > 0
+            ? _partEdits.Values.Sum(p => p.Points)
+            : _answerPoints);
+
+    protected override void OnParametersSet() => LoadFromQuestion();
+
+    private void LoadFromQuestion()
+    {
+        _prompt = Question.Prompt;
+        _artist = Question.ArtistAnswer ?? string.Empty;
+        _title = Question.TitleAnswer ?? string.Empty;
+        _answerText = Question.AnswerText ?? string.Empty;
+        _hostNotes = Question.HostNotes ?? string.Empty;
+        _artistPoints = Question.ArtistPoints;
+        _titlePoints = Question.TitlePoints;
+        _answerPoints = Question.AnswerPoints;
+        _firstCorrectPoints = Question.FirstCorrectBonusPoints;
+        _allowsFirstCorrect = Question.AllowsFirstCorrectBonus;
+        _mode = Question.ScoringMode;
+
+        _partEdits = Question.AnswerParts.ToDictionary(
+            p => p.Id,
+            p => new AnswerPartEdit(p.Text, p.Points));
+    }
+
+    private void SetPartText(Guid partId, string text)
+    {
+        if (_partEdits.TryGetValue(partId, out var existing))
+        {
+            _partEdits[partId] = existing with { Text = text };
+        }
+    }
+
+    private void SetPartPoints(Guid partId, string? raw)
+    {
+        if (_partEdits.TryGetValue(partId, out var existing) && int.TryParse(raw, out var points))
+        {
+            _partEdits[partId] = existing with { Points = Math.Clamp(points, 0, 100) };
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        await Authoring.SaveQuestionAsync(new QuestionEdit(
+            Question.Id,
+            _prompt,
+            _artist,
+            _title,
+            _answerText,
+            _hostNotes,
+            _artistPoints,
+            _titlePoints,
+            _answerPoints,
+            _allowsFirstCorrect,
+            _firstCorrectPoints,
+            _mode,
+            _partEdits));
+
+        _status = "Saved.";
+
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task AddPartAsync()
+    {
+        await Authoring.AddAnswerPartAsync(Question.Id);
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task RemovePartAsync(Guid partId)
+    {
+        await Authoring.RemoveAnswerPartAsync(partId);
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task AddBonusAsync()
+    {
+        await Authoring.AddBonusAnswerAsync(Question.Id, _newBonusText, _newBonusPoints);
+
+        _newBonusText = string.Empty;
+        _newBonusPoints = 1;
+
+        await OnSaved.InvokeAsync();
+    }
+
+    private async Task RemoveBonusAsync(Guid bonusId)
+    {
+        await Authoring.RemoveBonusAnswerAsync(bonusId);
+        await OnSaved.InvokeAsync();
+    }
+}

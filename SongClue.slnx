@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SongClue.AppHost/SongClue.AppHost.csproj" />
+    <Project Path="src/SongClue.Core/SongClue.Core.csproj" />
+    <Project Path="src/SongClue.ServiceDefaults/SongClue.ServiceDefaults.csproj" />
+    <Project Path="src/SongClue.Web/SongClue.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SongClue.Core.Tests/SongClue.Core.Tests.csproj" />
+  </Folder>
+</Solution>

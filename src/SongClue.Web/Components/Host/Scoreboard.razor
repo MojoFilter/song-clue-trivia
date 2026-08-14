@@ -1,0 +1,80 @@
+@using SongClue.Core.Entities
+@using SongClue.Web.Services
+@inject GameSessionService Session
+
+<div class="stack">
+    <div class="row-between wrap">
+        <span class="eyebrow">Tonight’s standings</span>
+        <span class="faint tabular board-max">of @View.MaxPossiblePoints possible</span>
+    </div>
+
+    @if (View.Standings.Count == 0)
+    {
+        <div class="empty">No teams registered yet.</div>
+    }
+    else
+    {
+        <div class="stack-sm">
+            @foreach (var row in View.Standings)
+            {
+                <div class="board-row @(row.Rank == 1 && row.Points > 0 ? "is-leader" : null)" @key="row.GameTeamId">
+                    <span class="board-rank tabular">@row.Rank</span>
+                    <div class="grow truncate">
+                        <div class="board-name truncate">@row.TeamName</div>
+                        <div class="faint board-meta">
+                            @row.QuestionsScored scored
+                            @if (row.FirstCorrectCount > 0)
+                            {
+                                <span>· @row.FirstCorrectCount first</span>
+                            }
+                        </div>
+                    </div>
+                    <span class="board-points tabular">@row.Points</span>
+                </div>
+            }
+        </div>
+
+        <div class="panel panel-tight stack-sm">
+            <span class="eyebrow">Show on the monitor</span>
+            <div class="row wrap">
+                <button class="btn btn-sm @(View.Game.DisplayScene == DisplayScene.Standings ? "btn-primary" : null)"
+                        @onclick="() => SetSceneAsync(DisplayScene.Standings)">
+                    Standings
+                </button>
+                <button class="btn btn-sm @(View.Game.DisplayScene == DisplayScene.FinalResults ? "btn-primary" : null)"
+                        @onclick="() => SetSceneAsync(DisplayScene.FinalResults)">
+                    Final results
+                </button>
+            </div>
+        </div>
+
+        @if (View.Game.Status == GameStatus.Complete)
+        {
+            <div class="panel panel-tight board-published">
+                <span class="badge badge-good">Published</span>
+                Results are now visible on the public season page.
+            </div>
+        }
+        else
+        {
+            <div class="panel panel-tight muted board-unpublished">
+                Scores stay off the public pages until you finish the night — so nobody follows
+                along on their phone instead of playing.
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public GameView View { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private async Task SetSceneAsync(DisplayScene scene)
+    {
+        await Session.SetSceneAsync(View.Game.Id, scene);
+        await OnChanged.InvokeAsync();
+    }
+}

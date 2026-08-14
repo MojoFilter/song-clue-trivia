@@ -1,0 +1,362 @@
+@page "/d/{Code}"
+@using SongClue.Core.Entities
+@using SongClue.Core.Games
+@using SongClue.Core.Scoring
+@using SongClue.Web.Services
+@implements IAsyncDisposable
+@inject GameSessionService Session
+@inject GameBroadcaster Broadcaster
+@layout DisplayLayout
+
+<PageTitle>@(_view?.Game.Venue?.Name ?? "SongClue Trivia")</PageTitle>
+
+@if (_view is null)
+{
+    <div class="dsp dsp-center">
+        <div class="dsp-brand">SongClue Trivia</div>
+        <p class="dsp-lead">@(_notFound ? $"No game found for code {Code}." : "Connecting…")</p>
+    </div>
+}
+else
+{
+    var game = _view.Game;
+    var question = _view.Current;
+    var round = _view.CurrentRound;
+
+    <div class="dsp dsp-@game.DisplayScene.ToString().ToLowerInvariant()">
+        @switch (game.DisplayScene)
+        {
+            case DisplayScene.Welcome:
+                <div class="dsp-center">
+                    <div class="dsp-brand">SongClue Trivia</div>
+                    <p class="dsp-lead">@(game.Venue?.Name ?? "Welcome")</p>
+                    <p class="dsp-note">
+                        @if (_view.Teams.Count == 0)
+                        {
+                            <span>Grab a sheet and pick a team name.</span>
+                        }
+                        else
+                        {
+                            <span>@_view.Teams.Count @(_view.Teams.Count == 1 ? "team" : "teams") in. Still time to join.</span>
+                        }
+                    </p>
+                </div>
+                break;
+
+            case DisplayScene.HalfBreak:
+                <div class="dsp-center">
+                    <div class="dsp-kicker">Halftime</div>
+                    <div class="dsp-brand">Back shortly</div>
+                    @if (_view.Standings.Count > 0)
+                    {
+                        <p class="dsp-note">
+                            Leading: <strong>@_view.Standings[0].TeamName</strong> on @_view.Standings[0].Points
+                        </p>
+                    }
+                </div>
+                break;
+
+            case DisplayScene.Standings:
+            case DisplayScene.FinalResults:
+                var isFinal = game.DisplayScene == DisplayScene.FinalResults;
+
+                var pageCount = BoardPageCount;
+                var page = Math.Min(_boardPage, Math.Max(0, pageCount - 1));
+                var shown = _view.Standings.Skip(page * BoardPageSize).Take(BoardPageSize).ToList();
+
+                <div class="dsp-board">
+                    <div class="dsp-board-head">
+                        <span class="dsp-kicker">@(isFinal ? "Final results" : "Standings")</span>
+                        @if (!isFinal && question is not null)
+                        {
+                            <span class="dsp-board-after">after Q@(_view.CurrentNumber)</span>
+                        }
+                        @if (pageCount > 1)
+                        {
+                            <span class="dsp-board-page">@(page + 1) / @pageCount</span>
+                        }
+                    </div>
+
+                    @if (_view.Standings.Count == 0)
+                    {
+                        <p class="dsp-lead">No scores yet.</p>
+                    }
+                    else
+                    {
+                        <ol class="dsp-rows" style="--rows:@shown.Count">
+                            @foreach (var row in shown)
+                            {
+                                <li class="dsp-row @(row.Rank == 1 ? "is-first" : null)" @key="row.GameTeamId">
+                                    <span class="dsp-rank">@row.Rank</span>
+                                    <span class="dsp-team">@row.TeamName</span>
+                                    <span class="dsp-score">@row.Points</span>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+                break;
+
+            default:
+                @if (question is null || round is null)
+                {
+                    <div class="dsp-center">
+                        <div class="dsp-brand">SongClue Trivia</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="dsp-question">
+                        <div class="dsp-q-head">
+                            <span class="dsp-kicker">
+                                @if (question.Kind == QuestionKind.Final)
+                                {
+                                    <span>Final question</span>
+                                }
+                                else
+                                {
+                                    <span>Half @round.Half · Round @round.Ordinal</span>
+                                }
+                            </span>
+                            <span class="dsp-q-num">Q@(_view.CurrentNumber)<span class="dsp-q-of">/@_view.Questions.Count</span></span>
+                        </div>
+
+                        <div class="dsp-theme">
+                            @if (round.RevealThemeUpFront || game.DisplayScene == DisplayScene.AnswerReveal)
+                            {
+                                @round.Theme
+                            }
+                            else
+                            {
+                                <span class="dsp-theme-hidden">Theme: ???</span>
+                            }
+                        </div>
+
+                        <p class="dsp-prompt">@question.Prompt</p>
+
+                        @if (game.DisplayScene == DisplayScene.NowPlaying)
+                        {
+                            <div class="dsp-playing">
+                                <span class="dsp-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                Listen for the clue
+                            </div>
+                        }
+                        else if (game.DisplayScene == DisplayScene.AnswerReveal)
+                        {
+                            <div class="dsp-answers">
+                                <div class="dsp-answer-pair">
+                                    <span><span class="dsp-answer-label">Artist</span>@(question.ArtistAnswer ?? "—")</span>
+                                    <span><span class="dsp-answer-label">Song</span>@(question.TitleAnswer ?? "—")</span>
+                                </div>
+
+                                @if (question.AnswerParts.Count > 0)
+                                {
+                                    <ol class="dsp-parts">
+                                        @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                                        {
+                                            <li>@(string.IsNullOrWhiteSpace(part.Text) ? "—" : part.Text)</li>
+                                        }
+                                    </ol>
+                                }
+                                else
+                                {
+                                    <div class="dsp-answer-main">@(question.AnswerText ?? "—")</div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="dsp-worth">
+                                @ScoreRules.MaxPoints(question) points
+                                @if (question.AnswerParts.Count > 0)
+                                {
+                                    <span class="dsp-worth-sub">· @question.AnswerParts.Count answers</span>
+                                }
+                            </div>
+
+                            @if (question.AnswerParts.Count > 0)
+                            {
+                                <ol class="dsp-blanks">
+                                    @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                                    {
+                                        <li><span class="dsp-blank-num">@part.Ordinal</span></li>
+                                    }
+                                </ol>
+                            }
+                        }
+                    </div>
+                }
+                break;
+        }
+
+        @* Persistent, quiet. A frozen screen is the failure the host cannot see from the stage,
+           so the display says so itself rather than showing stale scores indefinitely. *@
+        <div class="dsp-status @(_stale ? "is-stale" : null)">
+            <span class="dsp-code">@FormatCode(game.DisplayToken)</span>
+            @if (_stale)
+            {
+                <span class="dsp-stale-note">Reconnecting…</span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Rows per page of standings. Chosen so a page still fills a 720p screen legibly; with a
+    /// busy room of twenty teams the board rotates rather than truncating, because a team that
+    /// can never see its own row has no reason to look at the screen.
+    /// </summary>
+    private const int BoardPageSize = 10;
+
+    private const int ReloadEverySeconds = 15;
+    private const int RotateBoardEverySeconds = 8;
+
+    private GameView? _view;
+    private IDisposable? _subscription;
+    private bool _notFound;
+    private bool _stale;
+    private Guid _gameId;
+    private CancellationTokenSource? _ticker;
+    private int _boardPage;
+
+    private int BoardPageCount => _view is null
+        ? 1
+        : Math.Max(1, (int)Math.Ceiling(_view.Standings.Count / (double)BoardPageSize));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+
+        if (_view is null)
+        {
+            return;
+        }
+
+        _gameId = _view.Game.Id;
+
+        _subscription?.Dispose();
+        _subscription = Broadcaster.Subscribe(_gameId, async _ =>
+            await InvokeAsync(async () =>
+            {
+                await ReloadAsync();
+                StateHasChanged();
+            }));
+
+        StartTicker();
+    }
+
+    /// <summary>
+    /// One second tick driving two jobs: a slow reload behind the live notifications, and
+    /// rotation of the standings board.
+    /// </summary>
+    /// <remarks>
+    /// The reload is the backstop for an unattended screen. Nobody is going to notice this
+    /// display has gone quiet and press refresh, so it heals itself: notifications handle the
+    /// normal case within a second, and the poll recovers a display that missed a broadcast while
+    /// its circuit was down. It is also what flips the "Reconnecting" hint when the database
+    /// can't be reached.
+    /// </remarks>
+    private void StartTicker()
+    {
+        _ticker?.Cancel();
+        _ticker?.Dispose();
+        _ticker = new CancellationTokenSource();
+
+        var token = _ticker.Token;
+
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            var elapsed = 0;
+
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token))
+                {
+                    elapsed++;
+
+                    var reload = elapsed % ReloadEverySeconds == 0;
+                    var rotate = elapsed % RotateBoardEverySeconds == 0 && BoardPageCount > 1;
+
+                    if (!reload && !rotate)
+                    {
+                        continue;
+                    }
+
+                    await InvokeAsync(async () =>
+                    {
+                        if (reload)
+                        {
+                            await ReloadAsync();
+                        }
+
+                        if (rotate)
+                        {
+                            _boardPage = (_boardPage + 1) % BoardPageCount;
+                        }
+
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Normal on navigation away.
+            }
+        }, token);
+    }
+
+    private Task LoadAsync() => FetchAsync(byCode: true);
+
+    private Task ReloadAsync() => FetchAsync(byCode: false);
+
+    private async Task FetchAsync(bool byCode)
+    {
+        try
+        {
+            var game = byCode
+                ? await Session.FindByDisplayTokenAsync(DisplayCode.Normalize(Code))
+                : await Session.LoadAsync(_gameId);
+
+            if (game is null)
+            {
+                if (byCode)
+                {
+                    _notFound = true;
+                }
+
+                return;
+            }
+
+            _view = new GameView(game);
+            _stale = false;
+        }
+        catch (Exception)
+        {
+            // Keep showing the last good state rather than blanking the venue's screen, but say
+            // so, so a wrong scoreboard is never presented as current.
+            _stale = true;
+        }
+    }
+
+    /// <summary>Groups the code in two halves — easier to read out and to type on a remote.</summary>
+    private static string FormatCode(string code) =>
+        code.Length == 8 ? $"{code[..4]} {code[4..]}" : code;
+
+    public async ValueTask DisposeAsync()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+
+        if (_ticker is not null)
+        {
+            await _ticker.CancelAsync();
+            _ticker.Dispose();
+            _ticker = null;
+        }
+    }
+}

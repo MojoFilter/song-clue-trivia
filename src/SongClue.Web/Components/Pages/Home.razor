@@ -1,0 +1,140 @@
+@page "/"
+@using SongClue.Core.Entities
+@using SongClue.Web.Services
+@inject GameSessionService Session
+@inject DemoGameService Demo
+@inject NavigationManager Nav
+
+<PageTitle>SongClue Trivia</PageTitle>
+
+<div class="page-pad center-narrow stack">
+    <header class="stack-sm">
+        <span class="eyebrow">Gypsy Sparrow presents</span>
+        <h1 class="home-title">SongClue Trivia</h1>
+        <p class="muted">Pick tonight's game, or start a practice run.</p>
+        <div class="row wrap">
+            <a class="btn btn-sm" href="/admin">Set up seasons &amp; questions</a>
+        </div>
+    </header>
+
+    @if (_games is null)
+    {
+        <div class="empty">Loading games…</div>
+    }
+    else if (_games.Count == 0)
+    {
+        <div class="empty stack">
+            <strong>No games yet.</strong>
+            <span>Start a practice game to try out registration and scoring with a full roster.</span>
+        </div>
+    }
+    else
+    {
+        <div class="stack-sm">
+            @foreach (var game in _games)
+            {
+                <a class="game-card" href="@($"/host/{game.Id}")">
+                    <div class="grow stack-sm">
+                        <div class="row wrap">
+                            <strong>@(game.Venue?.Name ?? "No venue set")</strong>
+                            @if (game.IsDemo)
+                            {
+                                <span class="badge badge-demo">Practice</span>
+                            }
+                            <span class="badge @StatusClass(game.Status)">@StatusLabel(game.Status)</span>
+                        </div>
+                        <span class="muted game-card-meta">
+                            @game.ScheduledFor.ToLocalTime().ToString("ddd d MMM, h:mm tt")
+                            · @game.Season?.Name
+                            · @game.GameTeams.Count @(game.GameTeams.Count == 1 ? "team" : "teams")
+                        </span>
+                    </div>
+                    <span class="game-card-go" aria-hidden="true">›</span>
+                </a>
+            }
+        </div>
+    }
+
+    <div class="panel stack">
+        <div class="stack-sm">
+            <h2 class="section-title">Practice run</h2>
+            <p class="muted no-margin">
+                Creates a full night — 18 questions plus a final, and 14 teams already registered —
+                so you can rehearse scoring without touching a real season. Practice games never
+                appear on the leaderboard.
+            </p>
+        </div>
+        <div class="row wrap">
+            <button class="btn btn-primary" @onclick="CreateDemoAsync" disabled="@_busy">
+                @(_busy ? "Building…" : "Start a practice game")
+            </button>
+            @if (_hasDemos)
+            {
+                <button class="btn btn-danger" @onclick="ClearDemosAsync" disabled="@_busy">
+                    Delete practice games
+                </button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Game>? _games;
+    private bool _busy;
+    private bool _hasDemos;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        _games = await Session.ListRecentAsync();
+        _hasDemos = await Demo.AnyDemoGamesAsync();
+    }
+
+    private async Task CreateDemoAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            var gameId = await Demo.CreateAsync();
+
+            Nav.NavigateTo($"/host/{gameId}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ClearDemosAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            await Demo.ClearAsync();
+            await RefreshAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string StatusLabel(GameStatus status) => status switch
+    {
+        GameStatus.Draft => "Draft",
+        GameStatus.Setup => "Registering",
+        GameStatus.Live => "Live",
+        GameStatus.Complete => "Finished",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(GameStatus status) => status switch
+    {
+        GameStatus.Live => "badge-live",
+        GameStatus.Complete => "badge-good",
+        _ => string.Empty,
+    };
+}

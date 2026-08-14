@@ -1,0 +1,529 @@
+using Microsoft.EntityFrameworkCore;
+using SongClue.Core.Data;
+using SongClue.Core.Entities;
+using SongClue.Core.Games;
+
+namespace SongClue.Web.Services;
+
+/// <summary>
+/// Everything the host does before a game night: setting up seasons and venues, scaffolding
+/// games, and writing the questions.
+/// </summary>
+public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factory)
+{
+    // ---- Seasons
+
+    public async Task<List<Season>> ListSeasonsAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        // Grouped by venue, because that is how the host thinks about them: several concurrent
+        // seasons, one per pub.
+        return await db.Seasons
+            .AsNoTracking()
+            .Include(s => s.Venue)
+            .Include(s => s.Games)
+            .OrderByDescending(s => s.IsActive)
+            .ThenBy(s => s.Venue!.Name)
+            .ThenByDescending(s => s.StartsOn)
+            .ToListAsync(ct);
+    }
+
+    public async Task<Season?> GetSeasonAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        return await db.Seasons
+            .AsNoTrackingWithIdentityResolution()
+            .Include(s => s.Venue)
+            .Include(s => s.Games.OrderByDescending(g => g.ScheduledFor))
+                .ThenInclude(g => g.GameTeams)
+            .Include(s => s.Teams)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
+    }
+
+    /// <summary>
+    /// Creates a season at a venue. The venue is what separates one competition from another, so
+    /// it is set here and every game in the season inherits it.
+    /// </summary>
+    public async Task<Guid> CreateSeasonAsync(
+        string name,
+        Guid? venueId,
+        DateOnly startsOn,
+        int gameCount,
+        CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var venueName = venueId is null
+            ? null
+            : await db.Venues
+                .Where(v => v.Id == venueId)
+                .Select(v => v.Name)
+                .FirstOrDefaultAsync(ct);
+
+        var season = new Season
+        {
+            Name = name.Trim(),
+            VenueId = venueId,
+            Slug = await UniqueSlugAsync(db, venueName, name, ct),
+            StartsOn = startsOn,
+            GameCount = Math.Clamp(gameCount, 1, 52),
+            IsActive = true,
+        };
+
+        db.Seasons.Add(season);
+
+        await db.SaveChangesAsync(ct);
+
+        return season.Id;
+    }
+
+    /// <summary>
+    /// Builds the season's public URL slug from its venue and name.
+    /// </summary>
+    /// <remarks>
+    /// The venue leads because concurrent seasons routinely share a name — a "Fall 2026" at three
+    /// pubs would otherwise collide and end up as <c>fall-2026-2</c> and <c>-3</c>, which tells a
+    /// player nothing about which board they are looking at. <c>marmadukes-fall-2026</c> does.
+    /// A counter is still appended if even that repeats, so the unique index can never reject it.
+    /// </remarks>
+    private static async Task<string> UniqueSlugAsync(
+        SongClueDbContext db,
+        string? venueName,
+        string seasonName,
+        CancellationToken ct)
+    {
+        var baseSlug = Slugify($"{venueName} {seasonName}");
+
+        if (baseSlug.Length == 0)
+        {
+            baseSlug = "season";
+        }
+
+        var slug = baseSlug;
+        var suffix = 2;
+
+        while (await db.Seasons.AnyAsync(s => s.Slug == slug, ct))
+        {
+            slug = $"{baseSlug}-{suffix++}";
+        }
+
+        return slug;
+    }
+
+    private static string Slugify(string value)
+    {
+        var chars = value
+            .Trim()
+            .ToLowerInvariant()
+            .Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')
+            .ToArray();
+
+        // Collapse the runs of dashes that punctuation and spaces leave behind.
+        return string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    public async Task SetSeasonActiveAsync(Guid seasonId, bool isActive, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var season = await db.Seasons.FirstOrDefaultAsync(s => s.Id == seasonId, ct);
+
+        if (season is null)
+        {
+            return;
+        }
+
+        season.IsActive = isActive;
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ---- Venues
+
+    public async Task<List<Venue>> ListVenuesAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        return await db.Venues.AsNoTracking().OrderBy(v => v.Name).ToListAsync(ct);
+    }
+
+    public async Task<Guid> CreateVenueAsync(string name, string? city, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var venue = new Venue { Name = name.Trim(), City = city?.Trim() };
+
+        db.Venues.Add(venue);
+
+        await db.SaveChangesAsync(ct);
+
+        return venue.Id;
+    }
+
+    // ---- Games
+
+    /// <summary>
+    /// Scaffolds a new night with the standard shape and the season's point defaults. The venue
+    /// comes from the season, so there is nothing to choose here.
+    /// </summary>
+    public async Task<Guid> CreateGameAsync(
+        Guid seasonId,
+        DateTimeOffset scheduledFor,
+        CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var season = await db.Seasons.FirstOrDefaultAsync(s => s.Id == seasonId, ct)
+            ?? throw new InvalidOperationException($"Season {seasonId} was not found.");
+
+        var game = GameBuilder.CreateGame(season, scheduledFor);
+
+        db.Games.Add(game);
+
+        await db.SaveChangesAsync(ct);
+
+        return game.Id;
+    }
+
+    /// <summary>
+    /// Copies a previous night's questions into a new one — the "same set, different venue" path,
+    /// which is most of how a working set gets reused.
+    /// </summary>
+    public async Task<Guid> CloneGameAsync(
+        Guid sourceGameId,
+        DateTimeOffset scheduledFor,
+        CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var source = await db.Games
+            .AsNoTrackingWithIdentityResolution()
+            .Include(g => g.Rounds)
+                .ThenInclude(r => r.Questions)
+                    .ThenInclude(q => q.AnswerParts)
+            .Include(g => g.Rounds)
+                .ThenInclude(r => r.Questions)
+                    .ThenInclude(q => q.BonusAnswers)
+            .FirstOrDefaultAsync(g => g.Id == sourceGameId, ct)
+            ?? throw new InvalidOperationException($"Game {sourceGameId} was not found.");
+
+        var clone = GameBuilder.CloneForNewNight(source, scheduledFor);
+
+        db.Games.Add(clone);
+
+        await db.SaveChangesAsync(ct);
+
+        return clone.Id;
+    }
+
+    public async Task UpdateGameAsync(
+        Guid gameId,
+        DateTimeOffset scheduledFor,
+        CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var game = await db.Games.FirstOrDefaultAsync(g => g.Id == gameId, ct);
+
+        if (game is null)
+        {
+            return;
+        }
+
+        game.ScheduledFor = scheduledFor;
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Deletes a game. Refuses once anything has been scored: cascading away a night's results
+    /// from a single tap is not a recoverable mistake.
+    /// </summary>
+    public async Task<bool> DeleteGameAsync(Guid gameId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var game = await db.Games
+            .Include(g => g.GameTeams)
+                .ThenInclude(gt => gt.Responses)
+            .FirstOrDefaultAsync(g => g.Id == gameId, ct);
+
+        if (game is null || game.GameTeams.Any(gt => gt.Responses.Count > 0))
+        {
+            return false;
+        }
+
+        // GameTeam -> Team is Restrict, so registrations must go before the game cascade runs.
+        db.GameTeams.RemoveRange(game.GameTeams);
+        db.Games.Remove(game);
+
+        await db.SaveChangesAsync(ct);
+
+        return true;
+    }
+
+    // ---- Rounds and questions
+
+    public async Task<Game?> GetGameForEditingAsync(Guid gameId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        return await db.Games
+            .AsNoTrackingWithIdentityResolution()
+            .Include(g => g.Season)
+                .ThenInclude(s => s!.Venue)
+            .Include(g => g.Rounds.OrderBy(r => r.Half).ThenBy(r => r.Ordinal))
+                .ThenInclude(r => r.Questions.OrderBy(q => q.Ordinal))
+                    .ThenInclude(q => q.AnswerParts.OrderBy(p => p.Ordinal))
+            .Include(g => g.Rounds)
+                .ThenInclude(r => r.Questions)
+                    .ThenInclude(q => q.BonusAnswers)
+            .FirstOrDefaultAsync(g => g.Id == gameId, ct);
+    }
+
+    public async Task SaveRoundAsync(
+        Guid roundId,
+        string theme,
+        bool revealThemeUpFront,
+        CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var round = await db.Rounds.FirstOrDefaultAsync(r => r.Id == roundId, ct);
+
+        if (round is null)
+        {
+            return;
+        }
+
+        round.Theme = theme.Trim();
+        round.RevealThemeUpFront = revealThemeUpFront;
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Saves one question's content and point values.</summary>
+    public async Task SaveQuestionAsync(QuestionEdit edit, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var question = await db.Questions
+            .Include(q => q.AnswerParts)
+            .FirstOrDefaultAsync(q => q.Id == edit.QuestionId, ct);
+
+        if (question is null)
+        {
+            return;
+        }
+
+        question.Prompt = edit.Prompt.Trim();
+        question.ArtistAnswer = Blank(edit.ArtistAnswer);
+        question.TitleAnswer = Blank(edit.TitleAnswer);
+        question.AnswerText = Blank(edit.AnswerText);
+        question.HostNotes = Blank(edit.HostNotes);
+        question.AllowsFirstCorrectBonus = edit.AllowsFirstCorrectBonus;
+        question.FirstCorrectBonusPoints = Math.Clamp(edit.FirstCorrectBonusPoints, 0, 50);
+        question.ScoringMode = edit.ScoringMode;
+
+        if (edit.ScoringMode == ScoringMode.DirectTotal)
+        {
+            // One number is the whole question. Any component split or parts left over from a
+            // previous shape are cleared, so the value the host typed is what it is worth —
+            // nothing lingering underneath to disagree with it.
+            question.ArtistPoints = 0;
+            question.TitlePoints = 0;
+            question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
+
+            await RemovePartsAsync(db, question.AnswerParts.ToList(), ct);
+
+            await db.SaveChangesAsync(ct);
+
+            return;
+        }
+
+        question.ArtistPoints = Math.Clamp(edit.ArtistPoints, 0, 50);
+        question.TitlePoints = Math.Clamp(edit.TitlePoints, 0, 50);
+        question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
+
+        foreach (var part in question.AnswerParts)
+        {
+            if (!edit.AnswerParts.TryGetValue(part.Id, out var value))
+            {
+                continue;
+            }
+
+            part.Text = value.Text.Trim();
+            part.Points = Math.Clamp(value.Points, 0, 100);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static string? Blank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Adds an answer part, for a question that turns out to need more pieces.</summary>
+    public async Task AddAnswerPartAsync(Guid questionId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var question = await db.Questions
+            .Include(q => q.AnswerParts)
+            .FirstOrDefaultAsync(q => q.Id == questionId, ct);
+
+        if (question is null)
+        {
+            return;
+        }
+
+        var nextOrdinal = question.AnswerParts.Select(p => p.Ordinal).DefaultIfEmpty(0).Max() + 1;
+
+        question.AnswerParts.Add(new AnswerPart
+        {
+            QuestionId = questionId,
+            Ordinal = nextOrdinal,
+            Text = string.Empty,
+            Points = 1,
+        });
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Removes an answer part and closes the gap in the ordinals, since they drive the numbered
+    /// blanks on the venue display and are uniquely indexed per question.
+    /// </summary>
+    public async Task RemoveAnswerPartAsync(Guid answerPartId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var part = await db.AnswerParts.FirstOrDefaultAsync(p => p.Id == answerPartId, ct);
+
+        if (part is null)
+        {
+            return;
+        }
+
+        await RemovePartsAsync(db, [part], ct);
+
+        var siblings = await db.AnswerParts
+            .Where(p => p.QuestionId == part.QuestionId)
+            .OrderBy(p => p.Ordinal)
+            .ToListAsync(ct);
+
+        Renumber(siblings);
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Deletes answer parts along with any marks teams have already made against them.
+    /// </summary>
+    /// <remarks>
+    /// <c>ResponsePart -> AnswerPart</c> is deliberately NoAction, so the dependent rows have to
+    /// go first or the delete fails on a foreign key. That path is reachable in normal use: the
+    /// host reshapes the final and some sheets are already scored. A mark on a part that no longer
+    /// exists is meaningless, and the scoring rules recompute from whatever parts remain.
+    /// </remarks>
+    private static async Task RemovePartsAsync(
+        SongClueDbContext db,
+        IReadOnlyCollection<AnswerPart> parts,
+        CancellationToken ct)
+    {
+        if (parts.Count == 0)
+        {
+            return;
+        }
+
+        var partIds = parts.Select(p => p.Id).ToList();
+
+        var orphanedMarks = await db.ResponseParts
+            .Where(rp => partIds.Contains(rp.AnswerPartId))
+            .ToListAsync(ct);
+
+        db.ResponseParts.RemoveRange(orphanedMarks);
+        db.AnswerParts.RemoveRange(parts);
+
+        // Committed before renumbering so the unique (QuestionId, Ordinal) index is never
+        // violated mid-update by a value still held by a row being removed.
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static void Renumber(List<AnswerPart> parts)
+    {
+        for (var i = 0; i < parts.Count; i++)
+        {
+            parts[i].Ordinal = i + 1;
+        }
+    }
+
+    public async Task AddBonusAnswerAsync(Guid questionId, string text, int points, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        db.BonusAnswers.Add(new BonusAnswer
+        {
+            QuestionId = questionId,
+            Text = text.Trim(),
+            Points = Math.Clamp(points, 0, 100),
+        });
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task RemoveBonusAnswerAsync(Guid bonusAnswerId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var bonus = await db.BonusAnswers.FirstOrDefaultAsync(b => b.Id == bonusAnswerId, ct);
+
+        if (bonus is null)
+        {
+            return;
+        }
+
+        db.BonusAnswers.Remove(bonus);
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Moves a game out of Draft so it can take registrations.</summary>
+    public async Task OpenForPlayAsync(Guid gameId, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var game = await db.Games.FirstOrDefaultAsync(g => g.Id == gameId, ct);
+
+        if (game is null || game.Status != GameStatus.Draft)
+        {
+            return;
+        }
+
+        game.Status = GameStatus.Setup;
+        game.StateVersion++;
+
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <param name="AnswerParts">Edited part values, keyed by part id.</param>
+public sealed record QuestionEdit(
+    Guid QuestionId,
+    string Prompt,
+    string? ArtistAnswer,
+    string? TitleAnswer,
+    string? AnswerText,
+    string? HostNotes,
+    int ArtistPoints,
+    int TitlePoints,
+    int AnswerPoints,
+    bool AllowsFirstCorrectBonus,
+    int FirstCorrectBonusPoints,
+    ScoringMode ScoringMode,
+    IReadOnlyDictionary<Guid, AnswerPartEdit> AnswerParts);
+
+public sealed record AnswerPartEdit(string Text, int Points);

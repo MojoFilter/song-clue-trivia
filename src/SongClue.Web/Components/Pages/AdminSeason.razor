@@ -1,0 +1,201 @@
+@page "/admin/season/{SeasonId:guid}"
+@using SongClue.Core.Entities
+@using SongClue.Web.Services
+@inject AuthoringService Authoring
+@inject NavigationManager Nav
+
+<PageTitle>@(_season?.Name ?? "Season") · Set up</PageTitle>
+
+<div class="page-pad center-narrow stack">
+    @if (_season is null)
+    {
+        <div class="empty">@(_loaded ? "Season not found." : "Loading…")</div>
+    }
+    else
+    {
+        <header class="stack-sm">
+            <a class="faint season-back" href="/admin">‹ All seasons</a>
+            <h1 class="season-title">@(_season.Venue?.Name ?? "No venue")</h1>
+            <p class="muted no-margin">
+                @_season.Name
+                · @_season.Games.Count of @_season.GameCount games
+                · @_season.Teams.Count @(_season.Teams.Count == 1 ? "team" : "teams") this season
+                · <a href="@($"/s/{_season.Slug}")" target="_blank" rel="noopener">public page ↗</a>
+            </p>
+        </header>
+
+        <div class="panel stack">
+            <h2 class="season-heading">New game night</h2>
+            @* No venue field: every night in this season is at @_season.Venue. *@
+            <div class="field">
+                <label for="game-date">Date &amp; time</label>
+                <input id="game-date" class="input" type="datetime-local" @bind="_scheduledFor" />
+            </div>
+
+            <div class="row wrap">
+                <button class="btn btn-primary" disabled="@_busy" @onclick="CreateGameAsync">
+                    Create empty game
+                </button>
+                @if (_cloneable.Count > 0)
+                {
+                    <select class="select season-clone" @bind="_cloneFromId">
+                        <option value="">Clone questions from…</option>
+                        @foreach (var game in _cloneable)
+                        {
+                            <option value="@game.Id">
+                                @game.ScheduledFor.ToLocalTime().ToString("d MMM yyyy")
+                            </option>
+                        }
+                    </select>
+                    <button class="btn" disabled="@(_busy || _cloneFromId is null)" @onclick="CloneGameAsync">
+                        Clone
+                    </button>
+                }
+            </div>
+            <span class="faint season-hint">
+                A new game is scaffolded with 9 rounds plus the final — 19 questions, 200 points.
+            </span>
+        </div>
+
+        <section class="stack-sm">
+            <h2 class="season-heading">Games</h2>
+
+            @if (_season.Games.Count == 0)
+            {
+                <div class="empty">No games yet.</div>
+            }
+            else
+            {
+                <div class="stack-sm">
+                    @foreach (var game in _season.Games)
+                    {
+                        <div class="season-game" @key="game.Id">
+                            <div class="grow stack-sm">
+                                <div class="row wrap">
+                                    <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
+                                    <span class="badge @StatusClass(game.Status)">@StatusLabel(game.Status)</span>
+                                    @if (game.IsDemo)
+                                    {
+                                        <span class="badge badge-demo">Practice</span>
+                                    }
+                                </div>
+                                <span class="faint season-game-meta">
+                                    @game.ScheduledFor.ToLocalTime().ToString("h:mm tt")
+                                    @if (game.GameTeams.Count > 0)
+                                    {
+                                        <span>· @game.GameTeams.Count teams</span>
+                                    }
+                                    · code @game.DisplayToken
+                                </span>
+                            </div>
+                            <div class="row season-game-actions">
+                                <a class="btn btn-sm" href="@($"/admin/game/{game.Id}")">Questions</a>
+                                <a class="btn btn-sm btn-primary" href="@($"/host/{game.Id}")">Host</a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid SeasonId { get; set; }
+
+    private Season? _season;
+    private List<Game> _cloneable = [];
+    private bool _loaded;
+    private bool _busy;
+
+    private DateTime _scheduledFor = DefaultGameTime();
+    private Guid? _cloneFromId;
+
+    /// <summary>
+    /// Next Tuesday at 7pm — his nights are Tuesday and Wednesday, so this is usually right or
+    /// one nudge away, which beats typing a full date every time.
+    /// </summary>
+    private static DateTime DefaultGameTime()
+    {
+        var date = DateTime.Today.AddDays(1);
+
+        while (date.DayOfWeek != DayOfWeek.Tuesday)
+        {
+            date = date.AddDays(1);
+        }
+
+        return date.AddHours(19);
+    }
+
+    protected override async Task OnParametersSetAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        _season = await Authoring.GetSeasonAsync(SeasonId);
+        _loaded = true;
+
+        // Only nights that actually have questions written are worth cloning.
+        _cloneable = _season?.Games
+            .Where(g => !g.IsDemo)
+            .Take(12)
+            .ToList() ?? [];
+    }
+
+    private async Task CreateGameAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            var id = await Authoring.CreateGameAsync(
+                SeasonId,
+                new DateTimeOffset(_scheduledFor, TimeZoneInfo.Local.GetUtcOffset(_scheduledFor)));
+
+            Nav.NavigateTo($"/admin/game/{id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CloneGameAsync()
+    {
+        if (_cloneFromId is null)
+        {
+            return;
+        }
+
+        _busy = true;
+
+        try
+        {
+            var id = await Authoring.CloneGameAsync(
+                _cloneFromId.Value,
+                new DateTimeOffset(_scheduledFor, TimeZoneInfo.Local.GetUtcOffset(_scheduledFor)));
+
+            Nav.NavigateTo($"/admin/game/{id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string StatusLabel(GameStatus status) => status switch
+    {
+        GameStatus.Draft => "Draft",
+        GameStatus.Setup => "Ready",
+        GameStatus.Live => "Live",
+        GameStatus.Complete => "Finished",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(GameStatus status) => status switch
+    {
+        GameStatus.Live => "badge-live",
+        GameStatus.Complete => "badge-good",
+        _ => string.Empty,
+    };
+}

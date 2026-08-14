@@ -1,0 +1,269 @@
+@using SongClue.Core.Entities
+@using SongClue.Core.Scoring
+@using SongClue.Web.Services
+@inject GameSessionService Session
+
+<div class="stack">
+    @if (View.Questions.Count == 0)
+    {
+        <div class="empty">This game has no questions yet.</div>
+    }
+    else if (View.Current is null)
+    {
+        <div class="panel stack">
+            <div class="stack-sm">
+                <span class="eyebrow">Not started</span>
+                <h2 class="run-heading">Ready when you are</h2>
+                <p class="muted no-margin">
+                    @View.Questions.Count questions tonight, across @View.Rounds.Count rounds.
+                    @View.Teams.Count @(View.Teams.Count == 1 ? "team is" : "teams are") registered.
+                </p>
+            </div>
+            <button class="btn btn-primary btn-hero btn-block" @onclick="StartAsync">
+                Start the first question
+            </button>
+        </div>
+
+        <DisplayLink View="View" />
+    }
+    else
+    {
+        var question = View.Current;
+        var round = View.CurrentRound!;
+
+        <div class="panel stack">
+            <div class="row-between wrap">
+                <span class="eyebrow">
+                    Half @round.Half · Round @round.Ordinal
+                    @if (question.Kind == QuestionKind.Final)
+                    {
+                        <span>· Final</span>
+                    }
+                </span>
+                <span class="faint tabular run-position">Q@(View.CurrentNumber) / @View.Questions.Count</span>
+            </div>
+
+            <div class="stack-sm">
+                <div class="run-theme">@(string.IsNullOrWhiteSpace(round.Theme) ? "No theme set" : round.Theme)</div>
+                <p class="run-prompt">@(string.IsNullOrWhiteSpace(question.Prompt) ? "No prompt written yet." : question.Prompt)</p>
+            </div>
+
+            <div class="run-worth row wrap">
+                <span class="badge">@ScoreRules.MaxPoints(question) pts</span>
+                <span class="badge">Artist @question.ArtistPoints</span>
+                <span class="badge">Title @question.TitlePoints</span>
+                <span class="badge">Answer @ScoreRules.MaxAnswerPoints(question)</span>
+                @if (question.AllowsFirstCorrectBonus)
+                {
+                    <span class="badge badge-live">+@question.FirstCorrectBonusPoints first all-correct</span>
+                }
+            </div>
+        </div>
+
+        <!-- The clue panel. Audio is intentionally absent until we know whether the host uses
+             local files or streaming; until then this just reminds him to hit play on his phone. -->
+        <div class="panel panel-tight run-clue row-between wrap">
+            <div class="stack-sm grow">
+                <span class="eyebrow">Clue song</span>
+                <span class="muted run-clue-note">
+                    @if (question.AudioClip is null)
+                    {
+                        <span>Play the clue from your device.</span>
+                    }
+                    else
+                    {
+                        <span>@question.AudioClip.Artist — @question.AudioClip.Title</span>
+                    }
+                </span>
+            </div>
+            <button class="btn btn-sm" @onclick="() => SetSceneAsync(DisplayScene.NowPlaying)">
+                Show “now playing”
+            </button>
+        </div>
+
+        <details class="run-answers panel panel-tight" open="@_answersOpen">
+            <summary class="run-answers-summary" @onclick:preventDefault @onclick="() => _answersOpen = !_answersOpen">
+                <span class="eyebrow">Answer key</span>
+                <span class="faint">@(_answersOpen ? "Hide" : "Show")</span>
+            </summary>
+
+            <div class="stack-sm run-answers-body">
+                <div class="run-answer-line">
+                    <span class="faint">Artist</span>
+                    <strong>@(question.ArtistAnswer ?? "—")</strong>
+                </div>
+                <div class="run-answer-line">
+                    <span class="faint">Song</span>
+                    <strong>@(question.TitleAnswer ?? "—")</strong>
+                </div>
+
+                @if (question.AnswerParts.Count > 0)
+                {
+                    <div class="run-answer-line">
+                        <span class="faint">Answers</span>
+                        <ol class="run-parts">
+                            @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                            {
+                                <li>@part.Text <span class="faint">(@part.Points)</span></li>
+                            }
+                        </ol>
+                    </div>
+                }
+                else
+                {
+                    <div class="run-answer-line">
+                        <span class="faint">Answer</span>
+                        <strong>@(question.AnswerText ?? "—")</strong>
+                    </div>
+                }
+
+                @if (question.BonusAnswers.Count > 0)
+                {
+                    <div class="run-answer-line">
+                        <span class="faint">Bonus</span>
+                        <div class="stack-sm">
+                            @foreach (var bonus in question.BonusAnswers)
+                            {
+                                <span>@bonus.Text <span class="faint">(+@bonus.Points)</span></span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(question.HostNotes))
+                {
+                    <div class="run-notes">@question.HostNotes</div>
+                }
+            </div>
+        </details>
+
+        <div class="panel panel-tight stack-sm">
+            <div class="row-between wrap">
+                <span class="eyebrow">On the monitor</span>
+                <span class="row run-display-actions">
+                    @* The code stays visible mid-game, not just before kickoff: a screen that
+                       needs connecting once the night is under way is exactly when hunting for it
+                       through the setup pages is most annoying. *@
+                    <span class="run-display-code tabular">@FormattedDisplayCode</span>
+                    <a class="run-display-link" href="@($"/d/{View.Game.DisplayToken}")" target="_blank" rel="noopener">
+                        open ↗
+                    </a>
+                </span>
+            </div>
+            <div class="run-scenes">
+                @foreach (var (scene, label) in Scenes)
+                {
+                    <button type="button"
+                            class="btn btn-sm run-scene @(View.Game.DisplayScene == scene ? "is-active" : null)"
+                            @onclick="() => SetSceneAsync(scene)">
+                        @label
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="run-move row">
+            <button class="btn grow" disabled="@(View.PreviousQuestion is null)" @onclick="PreviousAsync">
+                ‹ Previous
+            </button>
+            <button class="btn btn-primary grow" disabled="@(View.NextQuestion is null)" @onclick="NextAsync">
+                Next ›
+            </button>
+        </div>
+
+        <button class="btn btn-good btn-hero btn-block" @onclick="OnGoToScoring">
+            Score this question
+            <span class="run-score-count tabular">
+                @View.ScoredCountOn(question.Id)/@View.Teams.Count
+            </span>
+        </button>
+
+        @if (View.NextQuestion is null && View.Game.Status != GameStatus.Complete)
+        {
+            <button class="btn btn-danger btn-block" @onclick="CompleteAsync">
+                Finish the night &amp; publish results
+            </button>
+        }
+    }
+</div>
+
+@code {
+    private static readonly (DisplayScene Scene, string Label)[] Scenes =
+    [
+        (DisplayScene.QuestionCard, "Question"),
+        (DisplayScene.NowPlaying, "Now playing"),
+        (DisplayScene.AnswerReveal, "Answers"),
+        (DisplayScene.Standings, "Standings"),
+        (DisplayScene.HalfBreak, "Halftime"),
+    ];
+
+    [Parameter, EditorRequired]
+    public GameView View { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnGoToScoring { get; set; }
+
+    private bool _answersOpen;
+
+    /// <summary>Split in two halves so it can be read aloud or typed on a remote without losing place.</summary>
+    private string FormattedDisplayCode => View.Game.DisplayToken.Length == 8
+        ? $"{View.Game.DisplayToken[..4]} {View.Game.DisplayToken[4..]}"
+        : View.Game.DisplayToken;
+
+    private async Task StartAsync()
+    {
+        var first = View.Questions.FirstOrDefault();
+
+        if (first is null)
+        {
+            return;
+        }
+
+        await Session.GoToQuestionAsync(View.Game.Id, first.Id);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        if (View.NextQuestion is not { } next)
+        {
+            return;
+        }
+
+        await Session.GoToQuestionAsync(View.Game.Id, next.Id);
+
+        // Collapse the key on the way in: the next question's answers should not already be
+        // sitting open on a screen he might be holding where players can see it.
+        _answersOpen = false;
+
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (View.PreviousQuestion is not { } previous)
+        {
+            return;
+        }
+
+        await Session.GoToQuestionAsync(View.Game.Id, previous.Id);
+        _answersOpen = false;
+
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task SetSceneAsync(DisplayScene scene)
+    {
+        await Session.SetSceneAsync(View.Game.Id, scene);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task CompleteAsync()
+    {
+        await Session.CompleteAsync(View.Game.Id);
+        await OnChanged.InvokeAsync();
+    }
+}

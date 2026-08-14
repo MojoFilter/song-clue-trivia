@@ -1,0 +1,157 @@
+@page "/host/{GameId:guid}"
+@using SongClue.Core.Entities
+@using SongClue.Web.Components.Host
+@using SongClue.Web.Services
+@implements IAsyncDisposable
+@inject GameSessionService Session
+@inject GameBroadcaster Broadcaster
+@inject NavigationManager Nav
+
+<PageTitle>@(_view is null ? "Host" : $"Host · {_view.Game.Venue?.Name ?? "SongClue"}")</PageTitle>
+
+@if (_view is null)
+{
+    <div class="page-pad center-narrow">
+        <div class="empty">@(_notFound ? "That game could not be found." : "Loading tonight’s game…")</div>
+    </div>
+}
+else
+{
+    <div class="console">
+        <header class="console-bar">
+            <a class="btn btn-ghost btn-sm console-back" href="/" aria-label="Back to games">‹</a>
+            <div class="grow truncate">
+                <div class="console-venue truncate">@(_view.Game.Venue?.Name ?? "SongClue Trivia")</div>
+                <div class="console-sub truncate">
+                    <span>@_view.Teams.Count @(_view.Teams.Count == 1 ? "team" : "teams")</span>
+                    @if (_view.Current is not null)
+                    {
+                        <span> · Q@(_view.CurrentNumber) of @_view.Questions.Count</span>
+                    }
+                </div>
+            </div>
+            @if (_view.Game.IsDemo)
+            {
+                <span class="badge badge-demo">Practice</span>
+            }
+            @if (_view.Game.Status == GameStatus.Live)
+            {
+                <span class="badge badge-live">Live</span>
+            }
+        </header>
+
+        <main class="console-body">
+            @switch (_tab)
+            {
+                case Tab.Teams:
+                    <TeamRegistration View="_view" OnChanged="ReloadAsync" />
+                    break;
+
+                case Tab.Play:
+                    <QuestionRunner View="_view" OnChanged="ReloadAsync" OnGoToScoring="() => Go(Tab.Score)" />
+                    break;
+
+                case Tab.Score:
+                    <RapidScoring View="_view" OnChanged="ReloadAsync" />
+                    break;
+
+                case Tab.Board:
+                    <Scoreboard View="_view" OnChanged="ReloadAsync" />
+                    break;
+            }
+        </main>
+
+        <nav class="console-nav" aria-label="Host sections">
+            @foreach (var (tab, label, glyph) in Tabs)
+            {
+                <button type="button"
+                        class="console-nav-item @(_tab == tab ? "is-active" : null)"
+                        aria-current="@(_tab == tab ? "page" : null)"
+                        @onclick="() => Go(tab)">
+                    <span class="console-nav-glyph" aria-hidden="true">@glyph</span>
+                    <span class="console-nav-label">@label</span>
+                    @if (tab == Tab.Score && _view.Current is not null)
+                    {
+                        var done = _view.ScoredCountOn(_view.Current.Id);
+                        <span class="console-nav-count @(done == _view.Teams.Count && _view.Teams.Count > 0 ? "is-done" : null)">
+                            @done/@_view.Teams.Count
+                        </span>
+                    }
+                </button>
+            }
+        </nav>
+    </div>
+}
+
+@code {
+    private enum Tab { Teams, Play, Score, Board }
+
+    private static readonly (Tab Tab, string Label, string Glyph)[] Tabs =
+    [
+        (Tab.Teams, "Teams", "●●"),
+        (Tab.Play, "Play", "▶"),
+        (Tab.Score, "Score", "✓"),
+        (Tab.Board, "Board", "≡"),
+    ];
+
+    [Parameter]
+    public Guid GameId { get; set; }
+
+    private GameView? _view;
+    private IDisposable? _subscription;
+    private bool _notFound;
+    private Tab _tab = Tab.Teams;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _subscription?.Dispose();
+
+        // Every notification triggers a fresh read rather than carrying a payload, so a
+        // broadcast missed while the circuit was disconnected cannot leave stale state behind.
+        _subscription = Broadcaster.Subscribe(GameId, async _ =>
+            await InvokeAsync(async () =>
+            {
+                await ReloadAsync();
+                StateHasChanged();
+            }));
+
+        await ReloadAsync();
+
+        // Land on the section that matches where the night actually is, so resuming after a
+        // reconnect doesn't dump him back on registration mid-game.
+        if (_view is not null)
+        {
+            _tab = _view.Game.Status switch
+            {
+                GameStatus.Live => Tab.Score,
+                GameStatus.Complete => Tab.Board,
+                _ => Tab.Teams,
+            };
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var game = await Session.LoadAsync(GameId);
+
+        if (game is null)
+        {
+            _notFound = true;
+            _view = null;
+
+            return;
+        }
+
+        _view = new GameView(game);
+    }
+
+    private void Go(Tab tab) => _tab = tab;
+
+    public ValueTask DisposeAsync()
+    {
+        _subscription?.Dispose();
+        _subscription = null;
+
+        return ValueTask.CompletedTask;
+    }
+}

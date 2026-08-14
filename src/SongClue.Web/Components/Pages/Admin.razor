@@ -1,0 +1,205 @@
+@page "/admin"
+@using SongClue.Core.Entities
+@using SongClue.Web.Services
+@inject AuthoringService Authoring
+@inject NavigationManager Nav
+
+<PageTitle>Set up · SongClue Trivia</PageTitle>
+
+<div class="page-pad center-narrow stack">
+    <header class="stack-sm">
+        <span class="eyebrow">SongClue Trivia</span>
+        <h1 class="admin-title">Set up</h1>
+        <p class="muted no-margin">Seasons, venues, and the games you write ahead of the night.</p>
+    </header>
+
+    <section class="stack-sm">
+        <div class="row-between wrap">
+            <h2 class="admin-heading">Seasons</h2>
+            <a class="btn btn-ghost btn-sm" href="/">Back to games</a>
+        </div>
+
+        @if (_seasons is null)
+        {
+            <div class="empty">Loading…</div>
+        }
+        else if (_seasons.Count == 0)
+        {
+            <div class="empty">No seasons yet. Create one below to start writing games.</div>
+        }
+        else
+        {
+            <div class="stack-sm">
+                @foreach (var season in _seasons)
+                {
+                    <a class="admin-row" href="@($"/admin/season/{season.Id}")" @key="season.Id">
+                        <div class="grow stack-sm">
+                            <div class="row wrap">
+                                <strong>@(season.Venue?.Name ?? "No venue")</strong>
+                                <span class="muted">@season.Name</span>
+                                @if (season.IsActive)
+                                {
+                                    <span class="badge badge-live">Active</span>
+                                }
+                            </div>
+                            <span class="faint admin-meta">
+                                @season.Games.Count of @season.GameCount games
+                                · starts @season.StartsOn.ToString("d MMM yyyy")
+                                · /s/@season.Slug
+                            </span>
+                        </div>
+                        <span class="admin-go" aria-hidden="true">›</span>
+                    </a>
+                }
+            </div>
+        }
+    </section>
+
+    <div class="panel stack">
+        <h2 class="admin-heading">New season</h2>
+
+        @* Venue is set here, not per game: one season belongs to one pub, and several run at
+           once across pubs. Each gets its own teams, leaderboard, and prize. *@
+        <div class="field">
+            <label for="season-venue">Venue</label>
+            <select id="season-venue" class="select" @bind="_seasonVenueId">
+                <option value="">Choose a venue…</option>
+                @foreach (var venue in _venues ?? [])
+                {
+                    <option value="@venue.Id">@venue.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="season-name">Name</label>
+            <input id="season-name" class="input" placeholder="Fall 2026" @bind="_seasonName" />
+        </div>
+        <div class="admin-two">
+            <div class="field">
+                <label for="season-start">Starts</label>
+                <input id="season-start" class="input" type="date" @bind="_seasonStart" />
+            </div>
+            <div class="field">
+                <label for="season-games">Games</label>
+                <input id="season-games" class="input" type="number" min="1" max="52" @bind="_seasonGames" />
+            </div>
+        </div>
+        @if (_venues is { Count: 0 })
+        {
+            <span class="faint admin-meta">Add a venue below first — a season needs one.</span>
+        }
+        <button class="btn btn-primary" disabled="@(!CanCreateSeason || _busy)"
+                @onclick="CreateSeasonAsync">
+            Create season
+        </button>
+    </div>
+
+    <section class="stack-sm">
+        <h2 class="admin-heading">Venues</h2>
+
+        @if (_venues is { Count: > 0 })
+        {
+            <div class="stack-sm">
+                @foreach (var venue in _venues)
+                {
+                    <div class="admin-row is-static" @key="venue.Id">
+                        <div class="grow truncate">
+                            <strong>@venue.Name</strong>
+                            @if (venue.City is { Length: > 0 })
+                            {
+                                <span class="faint"> · @venue.City</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="empty">No venues yet.</div>
+        }
+    </section>
+
+    <div class="panel stack">
+        <h2 class="admin-heading">New venue</h2>
+        <div class="admin-two">
+            <div class="field">
+                <label for="venue-name">Name</label>
+                <input id="venue-name" class="input" placeholder="Copp Brewery" @bind="_venueName" />
+            </div>
+            <div class="field">
+                <label for="venue-city">City</label>
+                <input id="venue-city" class="input" placeholder="Crystal River, FL" @bind="_venueCity" />
+            </div>
+        </div>
+        <button class="btn" disabled="@(string.IsNullOrWhiteSpace(_venueName) || _busy)" @onclick="CreateVenueAsync">
+            Add venue
+        </button>
+    </div>
+</div>
+
+@code {
+    private List<Season>? _seasons;
+    private List<Venue>? _venues;
+    private bool _busy;
+
+    private string _seasonName = string.Empty;
+    private string _seasonVenueId = string.Empty;
+    private DateOnly _seasonStart = DateOnly.FromDateTime(DateTime.Today);
+    private int _seasonGames = 8;
+
+    private bool CanCreateSeason =>
+        !string.IsNullOrWhiteSpace(_seasonName) && SelectedVenueId is not null;
+
+    private Guid? SelectedVenueId => Guid.TryParse(_seasonVenueId, out var id) ? id : null;
+
+    private string _venueName = string.Empty;
+    private string _venueCity = string.Empty;
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        _seasons = await Authoring.ListSeasonsAsync();
+        _venues = await Authoring.ListVenuesAsync();
+    }
+
+    private async Task CreateSeasonAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            var id = await Authoring.CreateSeasonAsync(
+                _seasonName,
+                SelectedVenueId,
+                _seasonStart,
+                _seasonGames);
+
+            Nav.NavigateTo($"/admin/season/{id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CreateVenueAsync()
+    {
+        _busy = true;
+
+        try
+        {
+            await Authoring.CreateVenueAsync(_venueName, _venueCity);
+
+            _venueName = string.Empty;
+            _venueCity = string.Empty;
+
+            await RefreshAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

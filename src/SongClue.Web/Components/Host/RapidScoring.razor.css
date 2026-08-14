@@ -1,0 +1,243 @@
+.score-head {
+    position: sticky;
+    top: calc(var(--gap) * -1);
+    z-index: 5;
+    background: var(--ink-800);
+    box-shadow: var(--shadow-panel);
+}
+
+.score-progress {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--paper-dim);
+}
+
+.score-progress.is-done {
+    color: var(--sage-bright);
+}
+
+.score-filter {
+    min-height: 44px;
+}
+
+.score-bonus-prompt {
+    border-color: var(--brass);
+    background: var(--brass-wash);
+}
+
+.score-bonus-held {
+    border-color: var(--sage);
+}
+
+
+/* ---------- Team rows ---------- */
+
+.score-row {
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+    overflow: hidden;
+}
+
+/* A left edge that encodes state, readable without focusing on it. */
+.score-row.is-pending {
+    border-left: 3px solid var(--brass-deep);
+}
+
+.score-row.is-scored {
+    border-left: 3px solid var(--ink-500);
+    opacity: 0.82;
+}
+
+.score-row.is-perfect {
+    border-left-color: var(--sage);
+    opacity: 1;
+}
+
+.score-row-main {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px;
+}
+
+.score-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-sm);
+    min-height: var(--tap);
+    padding: 0 var(--gap-sm);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--paper);
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.score-earned {
+    flex: 0 0 auto;
+    min-width: 34px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    text-align: right;
+    color: var(--brass-bright);
+}
+
+/* Square, oversized, and always in the same place on every row so the tap becomes
+   muscle memory rather than a target he has to look for. */
+.score-quick {
+    flex: 0 0 auto;
+    width: 54px;
+    min-height: var(--tap);
+    padding: 0;
+    font-family: var(--font-num);
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.score-quick-all {
+    border-color: var(--sage);
+    color: var(--sage-bright);
+}
+
+.score-quick-all.is-on {
+    background: var(--sage);
+    color: #0c1a0c;
+}
+
+.score-quick-none {
+    border-color: var(--ink-500);
+    color: var(--paper-faint);
+}
+
+.score-quick-none.is-on {
+    background: var(--ink-500);
+    color: var(--paper);
+}
+
+.score-more {
+    flex: 0 0 auto;
+    width: 40px;
+    min-height: var(--tap);
+    padding: 0;
+    font-size: 1.1rem;
+    color: var(--paper-faint);
+}
+
+/* ---------- Partial-credit detail ---------- */
+
+.score-detail {
+    padding: var(--gap) var(--gap) var(--gap-sm);
+    border-top: 1px solid var(--ink-600);
+    background: var(--ink-850);
+}
+
+.score-label {
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.score-chips {
+    display: flex;
+    gap: 6px;
+}
+
+.score-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 1 1 0;
+    min-height: 46px;
+    padding: 0 var(--gap-sm);
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius);
+    background: var(--ink-700);
+    color: var(--paper-dim);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 650;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.score-chip.is-on {
+    border-color: var(--sage);
+    background: var(--sage-wash);
+    color: var(--sage-bright);
+}
+
+.score-chip:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.score-parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 6px;
+}
+
+.score-part {
+    justify-content: flex-start;
+    flex: 1 1 auto;
+    text-align: left;
+}
+
+.score-part-num {
+    flex: 0 0 auto;
+    width: 20px;
+    font-family: var(--font-num);
+    font-size: 0.78rem;
+    color: var(--paper-faint);
+}
+
+.score-part.is-on .score-part-num {
+    color: var(--sage-bright);
+}
+
+/* A row of every possible value, so awarding partial credit is one tap rather
+   than repeated increments. */
+.score-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.score-step {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+    border: 1px solid var(--ink-500);
+    border-radius: var(--radius-sm);
+    background: var(--ink-700);
+    color: var(--paper-dim);
+    font-family: var(--font-num);
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.score-step.is-on {
+    border-color: var(--brass);
+    background: var(--brass);
+    color: #1a1204;
+}
+
+.score-detail-actions {
+    padding-top: var(--gap-xs);
+}

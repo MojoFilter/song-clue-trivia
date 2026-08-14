@@ -1,0 +1,77 @@
+.season-title {
+    font-size: clamp(1.9rem, 6vw, 2.6rem);
+    letter-spacing: -0.03em;
+}
+
+.season-heading {
+    font-size: 1.05rem;
+    color: var(--paper-dim);
+}
+
+.no-margin {
+    margin: 0;
+}
+
+.season-live {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    flex-wrap: wrap;
+    border-color: var(--brass);
+    background: var(--brass-wash);
+    font-size: 0.92rem;
+}
+
+.season-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+}
+
+.season-row.is-leader {
+    border-color: var(--brass);
+    background: linear-gradient(90deg, var(--brass-wash), transparent 65%);
+}
+
+.season-rank {
+    flex: 0 0 auto;
+    width: 28px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--paper-faint);
+    text-align: right;
+}
+
+.season-row.is-leader .season-rank {
+    color: var(--brass-bright);
+}
+
+.season-team {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.season-meta {
+    font-size: 0.74rem;
+}
+
+.season-points {
+    flex: 0 0 auto;
+    min-width: 48px;
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-align: right;
+    letter-spacing: -0.02em;
+}
+
+.season-date {
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-850);
+    font-size: 0.92rem;
+}

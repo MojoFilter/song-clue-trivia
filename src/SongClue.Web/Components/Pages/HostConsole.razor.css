@@ -1,0 +1,110 @@
+/* Fixed shell: a header, a scrolling body, and a nav pinned in the thumb zone.
+   Only the body scrolls, so the actions the host taps most never move. */
+.console {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+
+.console-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    padding: var(--gap-sm) var(--gap);
+    border-bottom: 1px solid var(--ink-600);
+    background: var(--ink-850);
+    /* Clears the notch / status bar on a phone held in one hand. */
+    padding-top: max(var(--gap-sm), env(safe-area-inset-top));
+}
+
+.console-back {
+    flex: 0 0 auto;
+    min-width: 36px;
+    padding: 0 var(--gap-sm);
+    font-size: 1.6rem;
+    line-height: 1;
+}
+
+.console-venue {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.console-sub {
+    font-size: 0.78rem;
+    color: var(--paper-faint);
+}
+
+.console-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    /* Momentum scrolling without rubber-banding the whole shell. */
+    -webkit-overflow-scrolling: touch;
+    padding: var(--gap);
+    padding-bottom: var(--gap-lg);
+}
+
+.console-nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-top: 1px solid var(--ink-600);
+    background: var(--ink-850);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.console-nav-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 62px;
+    padding: var(--gap-sm) 4px;
+    border: none;
+    border-top: 2px solid transparent;
+    background: none;
+    color: var(--paper-faint);
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.console-nav-item.is-active {
+    border-top-color: var(--brass);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+}
+
+.console-nav-glyph {
+    font-size: 1.05rem;
+    line-height: 1;
+}
+
+.console-nav-label {
+    font-size: 0.7rem;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* Progress through the stack, visible without leaving the current section. */
+.console-nav-count {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--ink-600);
+    color: var(--paper-dim);
+    font-family: var(--font-num);
+    font-size: 0.64rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.console-nav-count.is-done {
+    background: var(--sage);
+    color: #0c1a0c;
+}

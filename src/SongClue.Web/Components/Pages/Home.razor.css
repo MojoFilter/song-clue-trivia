@@ -1,0 +1,42 @@
+.home-title {
+    font-size: clamp(2rem, 7vw, 2.75rem);
+    letter-spacing: -0.03em;
+}
+
+.section-title {
+    font-size: 1.1rem;
+}
+
+.no-margin {
+    margin: 0;
+}
+
+.game-card {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: var(--gap) var(--gap-md);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius-lg);
+    background: var(--ink-800);
+    color: var(--paper);
+    text-decoration: none;
+    transition: border-color var(--speed) ease, background var(--speed) ease;
+}
+
+.game-card:hover {
+    border-color: var(--brass);
+    background: var(--ink-700);
+    text-decoration: none;
+}
+
+.game-card-meta {
+    font-size: 0.86rem;
+}
+
+.game-card-go {
+    flex: 0 0 auto;
+    font-size: 1.8rem;
+    line-height: 1;
+    color: var(--brass);
+}

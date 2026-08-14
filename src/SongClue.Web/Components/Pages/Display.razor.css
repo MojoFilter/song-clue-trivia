@@ -1,0 +1,359 @@
+/* ==========================================================================
+   Venue display
+
+   Read from across a pub, so every size here is viewport-relative rather than
+   fixed: the same page has to work on a 24" monitor tucked behind the bar and a
+   65" TV on the far wall. clamp() keeps it sane at both ends.
+   ========================================================================== */
+
+/* Fixed height, not min-height. Nobody can scroll a monitor on a wall, so content that
+   overflows is content nobody will ever see — better to size everything to fit. */
+.dsp {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    height: 100dvh;
+    padding: clamp(24px, 4vw, 72px);
+    background:
+        radial-gradient(ellipse at 20% 0%, rgba(200, 134, 42, 0.10), transparent 55%),
+        var(--ink-900);
+    overflow: hidden;
+}
+
+.dsp-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 1.2vw, 20px);
+    text-align: center;
+    flex: 1 1 auto;
+}
+
+.dsp-brand {
+    font-size: clamp(2.5rem, 8vw, 7rem);
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 1;
+    background: linear-gradient(180deg, var(--paper), var(--brass));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.dsp-lead {
+    margin: 0;
+    font-size: clamp(1.2rem, 3vw, 2.4rem);
+    font-weight: 600;
+    color: var(--paper);
+}
+
+.dsp-note {
+    margin: 0;
+    font-size: clamp(0.95rem, 1.6vw, 1.5rem);
+    color: var(--paper-dim);
+}
+
+.dsp-kicker {
+    font-size: clamp(0.8rem, 1.4vw, 1.3rem);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--brass);
+}
+
+/* ---------- Question ---------- */
+
+.dsp-question {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.6vw, 28px);
+    flex: 1 1 auto;
+    justify-content: center;
+    max-width: 1600px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.dsp-q-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--gap);
+}
+
+.dsp-q-num {
+    font-family: var(--font-num);
+    font-size: clamp(1rem, 2vw, 1.9rem);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: var(--paper-dim);
+}
+
+.dsp-q-of {
+    font-size: 0.62em;
+    color: var(--paper-faint);
+}
+
+.dsp-theme {
+    font-size: clamp(2rem, 6.5vw, 5.5rem);
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+    color: var(--brass-bright);
+}
+
+.dsp-theme-hidden {
+    color: var(--paper-faint);
+    letter-spacing: 0.02em;
+}
+
+.dsp-prompt {
+    margin: 0;
+    font-size: clamp(1.2rem, 3.4vw, 3rem);
+    font-weight: 500;
+    line-height: 1.25;
+    /* Long prompts must not push the point value off a short screen. */
+    overflow-wrap: break-word;
+}
+
+.dsp-worth {
+    font-size: clamp(1rem, 2vw, 1.8rem);
+    font-weight: 700;
+    color: var(--paper-dim);
+}
+
+.dsp-worth-sub {
+    font-weight: 500;
+    color: var(--paper-faint);
+}
+
+/* Numbered blanks: the visual promise that the final has eight answers. */
+.dsp-blanks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(clamp(70px, 10vw, 150px), 1fr));
+    gap: clamp(8px, 1.2vw, 18px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dsp-blanks > li {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    min-height: clamp(46px, 6vw, 92px);
+    padding-bottom: 6px;
+    border-bottom: 3px solid var(--ink-500);
+}
+
+.dsp-blank-num {
+    font-family: var(--font-num);
+    font-size: clamp(1.1rem, 2.4vw, 2.2rem);
+    font-weight: 700;
+    color: var(--brass-deep);
+}
+
+/* ---------- Now playing ---------- */
+
+.dsp-playing {
+    display: flex;
+    align-items: center;
+    gap: clamp(10px, 1.5vw, 22px);
+    font-size: clamp(1.1rem, 2.6vw, 2.2rem);
+    font-weight: 650;
+    color: var(--brass-bright);
+}
+
+.dsp-eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: clamp(3px, 0.5vw, 7px);
+    height: clamp(26px, 3.4vw, 54px);
+}
+
+.dsp-eq > i {
+    width: clamp(5px, 0.8vw, 11px);
+    background: var(--brass);
+    border-radius: 2px;
+    animation: dsp-bounce 900ms ease-in-out infinite;
+}
+
+.dsp-eq > i:nth-child(1) { height: 45%; animation-delay: 0ms; }
+.dsp-eq > i:nth-child(2) { height: 80%; animation-delay: 120ms; }
+.dsp-eq > i:nth-child(3) { height: 60%; animation-delay: 240ms; }
+.dsp-eq > i:nth-child(4) { height: 95%; animation-delay: 360ms; }
+.dsp-eq > i:nth-child(5) { height: 55%; animation-delay: 480ms; }
+
+@keyframes dsp-bounce {
+    0%, 100% { transform: scaleY(0.4); }
+    50% { transform: scaleY(1); }
+}
+
+/* ---------- Answer reveal ---------- */
+
+.dsp-answers {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 1.4vw, 20px);
+}
+
+.dsp-answer-pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: clamp(12px, 2.4vw, 44px);
+    font-size: clamp(1rem, 2.2vw, 2rem);
+    font-weight: 650;
+}
+
+.dsp-answer-label {
+    display: block;
+    font-size: 0.52em;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brass);
+}
+
+.dsp-answer-main {
+    font-size: clamp(1.6rem, 4.5vw, 4rem);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    color: var(--sage-bright);
+}
+
+.dsp-parts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(clamp(140px, 18vw, 280px), 1fr));
+    gap: clamp(6px, 1vw, 14px);
+    margin: 0;
+    padding-left: 1.4em;
+    font-size: clamp(1rem, 2.2vw, 2rem);
+    font-weight: 600;
+    color: var(--sage-bright);
+}
+
+/* ---------- Standings ---------- */
+
+.dsp-board {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.6vw, 24px);
+    flex: 1 1 auto;
+    justify-content: center;
+    max-width: 1500px;
+    margin: 0 auto;
+    width: 100%;
+    min-height: 0;
+}
+
+.dsp-board-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap);
+}
+
+.dsp-board-after {
+    font-size: clamp(0.85rem, 1.4vw, 1.3rem);
+    color: var(--paper-faint);
+}
+
+/* Which slice of a rotating board is on screen, so a team knows another page is coming. */
+.dsp-board-page {
+    margin-left: auto;
+    font-family: var(--font-num);
+    font-size: clamp(0.8rem, 1.3vw, 1.2rem);
+    font-variant-numeric: tabular-nums;
+    color: var(--brass-deep);
+}
+
+/* Rows divide the available height evenly, so 4 teams and 10 teams both fill the
+   screen. --rows comes from the component; --row-h is the height each one gets, and
+   the row's type is sized from that rather than from the viewport, so a full board
+   scales down instead of spilling off the bottom. */
+.dsp-rows {
+    --row-h: calc((100dvh - 210px) / var(--rows, 10));
+
+    display: grid;
+    grid-template-rows: repeat(var(--rows, 10), minmax(0, 1fr));
+    gap: clamp(3px, 0.6vw, 10px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dsp-row {
+    display: grid;
+    grid-template-columns: clamp(34px, 4vw, 78px) 1fr auto;
+    align-items: center;
+    gap: clamp(8px, 1.5vw, 24px);
+    padding: 0 clamp(10px, 1.5vw, 26px);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+    font-size: clamp(0.85rem, calc(var(--row-h) * 0.42), 2.4rem);
+    overflow: hidden;
+}
+
+.dsp-row.is-first {
+    background: linear-gradient(90deg, rgba(200, 134, 42, 0.28), var(--ink-800) 70%);
+    box-shadow: inset 0 0 0 2px var(--brass);
+}
+
+.dsp-rank {
+    font-family: var(--font-num);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: var(--paper-faint);
+    text-align: right;
+}
+
+.dsp-row.is-first .dsp-rank {
+    color: var(--brass-bright);
+}
+
+.dsp-team {
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dsp-score {
+    font-family: var(--font-num);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+/* ---------- Status corner ---------- */
+
+.dsp-status {
+    position: absolute;
+    right: clamp(12px, 2vw, 28px);
+    bottom: clamp(10px, 1.6vw, 22px);
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    font-size: clamp(0.66rem, 1vw, 0.95rem);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ink-400);
+}
+
+.dsp-code {
+    font-family: var(--font-num);
+    font-weight: 700;
+}
+
+.dsp-status.is-stale {
+    color: var(--terracotta-bright);
+}
+
+.dsp-stale-note {
+    letter-spacing: 0.08em;
+}

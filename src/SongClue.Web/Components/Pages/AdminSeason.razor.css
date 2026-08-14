@@ -1,0 +1,66 @@
+.season-back {
+    font-size: 0.82rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--paper-faint);
+}
+
+.season-back:hover {
+    color: var(--brass-bright);
+}
+
+.season-title {
+    font-size: clamp(1.8rem, 5.5vw, 2.4rem);
+    letter-spacing: -0.03em;
+}
+
+.season-heading {
+    font-size: 1.05rem;
+    color: var(--paper-dim);
+}
+
+.no-margin {
+    margin: 0;
+}
+
+.season-fields {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--gap);
+}
+
+@media (min-width: 560px) {
+    .season-fields {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.season-clone {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.season-hint {
+    font-size: 0.78rem;
+}
+
+.season-game {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    flex-wrap: wrap;
+    padding: var(--gap-sm) var(--gap);
+    border: 1px solid var(--ink-600);
+    border-radius: var(--radius);
+    background: var(--ink-800);
+}
+
+.season-game-meta {
+    font-size: 0.78rem;
+}
+
+.season-game-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+}
