@@ -48,6 +48,34 @@ public sealed class DemoGameService(IDbContextFactory<SongClueDbContext> factory
             return 0;
         }
 
+        // Game.CurrentQuestionId -> Question is NoAction, so clear the pointer before removing
+        // games/seasons (which cascade to questions).
+        var demoGames = await db.Games
+            .Where(g => demoSeasonIds.Contains(g.SeasonId) && g.CurrentQuestionId != null)
+            .ToListAsync(ct);
+
+        if (demoGames.Count > 0)
+        {
+            foreach (var game in demoGames)
+            {
+                game.CurrentQuestionId = null;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Response -> GameTeam is NoAction, so responses must go before registrations.
+        // ResponseParts cascade from Response.
+        var responses = await db.Responses
+            .Where(r => demoSeasonIds.Contains(r.GameTeam!.Game!.SeasonId))
+            .ToListAsync(ct);
+
+        if (responses.Count > 0)
+        {
+            db.Responses.RemoveRange(responses);
+            await db.SaveChangesAsync(ct);
+        }
+
         // GameTeam -> Team is Restrict, so tonight's registrations have to go before the teams
         // they point at. Everything else cascades from the season.
         var gameTeams = await db.GameTeams

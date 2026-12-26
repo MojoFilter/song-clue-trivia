@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SongClue.Core.Data;
 using SongClue.Web.Components;
@@ -12,10 +16,20 @@ builder.AddServiceDefaults();
 // rather than an Aspire-specific component is deliberate: the same code path runs when the app
 // is started standalone with the connection string in appsettings or an environment variable,
 // which keeps a local-only deployment possible if venue connectivity ever proves hostile.
-var connectionString = builder.Configuration.GetConnectionString("songcluedb")
+var rawConnectionString = builder.Configuration.GetConnectionString("songcluedb")
     ?? throw new InvalidOperationException(
         "Connection string 'songcluedb' was not found. Run the Aspire AppHost, or set "
         + "ConnectionStrings__songcluedb to point at a PostgreSQL server.");
+var connectionString = PostgresConnectionString.Normalize(rawConnectionString);
+
+// Azure Container Apps terminates TLS at the ingress edge and forwards plain HTTP internally.
+// Trusting those forwarded headers ensures redirects and Secure auth cookies work properly.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 // A factory rather than a scoped DbContext. Blazor Server circuits are long-lived and can
 // render concurrently, so a per-circuit context would be both a leak and a threading hazard.
@@ -36,6 +50,27 @@ builder.Services.AddHealthChecks()
 // Singleton: the broadcaster is the one piece of shared in-memory state, fanning host actions
 // out to every screen watching a game.
 builder.Services.AddSingleton<GameBroadcaster>();
+builder.Services.AddSingleton<VenueTime>();
+builder.Services.AddSingleton<HostAuthOptions>();
+builder.Services.AddSingleton<IAuthorizationHandler, HostAuthorizationHandler>();
+
+builder.Services.AddAuthentication(HostAuth.Scheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/login";
+        options.AccessDeniedPath = "/login";
+        options.Cookie.Name = "songclue.host";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromDays(30);
+        options.SlidingExpiration = true;
+    });
+
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(HostAuth.PolicyName, policy => policy.AddRequirements(new HostRequirement())));
+
+builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddScoped<GameSessionService>();
 builder.Services.AddScoped<RegistrationService>();
@@ -60,6 +95,8 @@ var app = builder.Build();
 
 await app.ApplyMigrationsAsync();
 
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -68,10 +105,52 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
+
+app.MapPost("/auth/login", async (
+    HttpContext httpContext,
+    HostAuthOptions authOptions,
+    [FromForm] string? passcode,
+    [FromForm] string? returnUrl) =>
+{
+    var safeReturnUrl = HostAuth.SanitizeReturnUrl(returnUrl);
+
+    if (authOptions.IsOpenForDevelopment)
+    {
+        return Results.LocalRedirect(safeReturnUrl);
+    }
+
+    if (!authOptions.VerifyPasscode(passcode))
+    {
+        var encoded = Uri.EscapeDataString(safeReturnUrl);
+        return Results.LocalRedirect($"/login?error=1&returnUrl={encoded}");
+    }
+
+    await httpContext.SignInAsync(
+        HostAuth.Scheme,
+        HostAuth.CreatePrincipal(),
+        new AuthenticationProperties { IsPersistent = true });
+
+    return Results.LocalRedirect(safeReturnUrl);
+}).DisableAntiforgery().AllowAnonymous();
+
+app.MapPost("/auth/logout", async (HttpContext httpContext) =>
+{
+    await httpContext.SignOutAsync(HostAuth.Scheme);
+    return Results.LocalRedirect("/login");
+}).DisableAntiforgery().AllowAnonymous();
 
 app.MapStaticAssets();
 app.MapDefaultEndpoints();
+
+// Lightweight zero-DB probe for container platform health checks (MapDefaultEndpoints only
+// registers /alive in Development). Keeps Neon asleep when the app is idle.
+if (!app.Environment.IsDevelopment())
+{
+    app.MapGet("/alive", () => Results.Ok("ok")).AllowAnonymous();
+}
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

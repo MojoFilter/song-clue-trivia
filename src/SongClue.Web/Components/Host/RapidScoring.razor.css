@@ -16,8 +16,24 @@
     color: var(--sage-bright);
 }
 
-.score-filter {
+.score-filter,
+.score-q-select {
     min-height: 44px;
+}
+
+.score-offlive {
+    padding: 6px var(--gap-sm);
+    border: 1px solid var(--brass);
+    border-radius: var(--radius-sm);
+    background: var(--brass-wash);
+    color: var(--brass-bright);
+    font-size: 0.84rem;
+}
+
+.score-direct-input {
+    width: 88px;
+    min-height: 44px;
+    text-align: center;
 }
 
 .score-bonus-prompt {

@@ -313,4 +313,32 @@ public class CloneForNewNightTests
         Assert.Equal(ScoringMode.DirectTotal, cloned.ScoringMode);
         Assert.Equal(12, ScoreRules.MaxPoints(cloned));
     }
+
+    [Fact]
+    public void Cloning_into_another_season_moves_the_game_and_clears_demo_flag()
+    {
+        var source = AuthoredGame();
+        source.IsDemo = true;
+
+        var otherVenue = new Venue { Name = "Wednesday Pub", City = "Tavares, FL" };
+        var targetSeason = new Season
+        {
+            Name = "Fall 2026",
+            Slug = "wednesday-pub-fall-2026",
+            VenueId = otherVenue.Id,
+            Venue = otherVenue,
+            StartsOn = new DateOnly(2026, 9, 2),
+        };
+
+        var clone = GameBuilder.CloneForNewNight(
+            source,
+            new DateTimeOffset(2026, 9, 9, 23, 0, 0, TimeSpan.Zero),
+            targetSeason);
+
+        Assert.Equal(targetSeason.Id, clone.SeasonId);
+        Assert.Same(targetSeason, clone.Season);
+        Assert.Same(otherVenue, clone.Venue);
+        Assert.False(clone.IsDemo);
+        Assert.Equal("One-Hit Wonders", clone.Rounds.First().Theme);
+    }
 }

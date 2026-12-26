@@ -126,20 +126,25 @@ public static class GameBuilder
     /// Teams, responses, and live state are deliberately not copied.
     /// </summary>
     /// <remarks>
-    /// The clone stays in the same season, and therefore at the same venue. Reusing a question set
-    /// at a different venue means cloning into that venue's own season.
+    /// When <paramref name="targetSeason"/> is omitted, the clone stays in the same season (and
+    /// therefore at the same venue). Pass a different season to reuse a question set at another
+    /// venue — in that case <see cref="Game.IsDemo"/> is always cleared so a live night cloned
+    /// from a practice run still counts toward the leaderboard.
     /// </remarks>
-    public static Game CloneForNewNight(Game source, DateTimeOffset scheduledFor)
+    public static Game CloneForNewNight(
+        Game source,
+        DateTimeOffset scheduledFor,
+        Season? targetSeason = null)
     {
         ArgumentNullException.ThrowIfNull(source);
 
         var clone = new Game
         {
-            SeasonId = source.SeasonId,
-            Season = source.Season,
+            SeasonId = targetSeason?.Id ?? source.SeasonId,
+            Season = targetSeason ?? source.Season,
             ScheduledFor = scheduledFor,
             Status = GameStatus.Draft,
-            IsDemo = source.IsDemo,
+            IsDemo = targetSeason is null && source.IsDemo,
             DisplayScene = DisplayScene.Welcome,
         };
 

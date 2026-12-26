@@ -4,22 +4,39 @@
 @using SongClue.Web.Services
 @inject ScoringService Scoring
 
-@if (View.Current is null)
+@if (View.Questions.Count == 0)
 {
-    <div class="empty">No question is live yet. Start the night from the <strong>Play</strong> tab.</div>
+    <div class="empty">This game has no questions yet.</div>
+}
+else if (SelectedQuestion is not { } question)
+{
+    <div class="stack">
+        <div class="empty">No question is live yet. Start the night from the <strong>Play</strong> tab — or pick a question below to pre-score.</div>
+        <select class="select" value="" @onchange="OnSelectQuestion">
+            <option value="">Pick a question to score…</option>
+            @for (var i = 0; i < View.Questions.Count; i++)
+            {
+                var q = View.Questions[i];
+                var r = View.RoundByQuestionId[q.Id];
+                <option value="@q.Id">@QuestionLabel(q, r, i + 1)</option>
+            }
+        </select>
+    </div>
 }
 else
 {
-    var question = View.Current;
+    var selectedNumber = QuestionNumber(question.Id);
+    var isOffLive = View.Current?.Id != question.Id;
     var maxPoints = ScoreRules.MaxPoints(question);
     var scored = View.ScoredCountOn(question.Id);
     var holder = View.FirstCorrectOn(question.Id);
     var suggested = View.SuggestedFirstCorrectOn(question.Id);
+    var perfectTeams = PerfectTeamsOn(question);
 
     <div class="stack">
         <div class="score-head panel panel-tight stack-sm">
             <div class="row-between wrap">
-                <span class="eyebrow">Q@(View.CurrentNumber) · @maxPoints pts</span>
+                <span class="eyebrow">Q@(selectedNumber) · @maxPoints pts</span>
                 @{
                     var remaining = View.Teams.Count - scored;
                 }
@@ -35,6 +52,38 @@ else
                 </span>
             </div>
 
+            <select class="select score-q-select"
+                    aria-label="Question to score"
+                    value="@question.Id"
+                    @onchange="OnSelectQuestion">
+                @for (var i = 0; i < View.Questions.Count; i++)
+                {
+                    var q = View.Questions[i];
+                    var r = View.RoundByQuestionId[q.Id];
+                    var isLive = View.Current?.Id == q.Id;
+                    <option value="@q.Id">
+                        @QuestionLabel(q, r, i + 1)@(isLive ? " (LIVE)" : string.Empty)
+                    </option>
+                }
+            </select>
+
+            @if (isOffLive)
+            {
+                <div class="score-offlive row-between wrap">
+                    <span>
+                        Scoring <strong>Q@(selectedNumber)</strong>
+                        @if (View.Current is not null)
+                        {
+                            <span> · TV is on <strong>Q@(View.CurrentNumber)</strong></span>
+                        }
+                    </span>
+                    @if (View.Current is not null)
+                    {
+                        <button type="button" class="btn btn-sm" @onclick="BackToLive">Back to live</button>
+                    }
+                </div>
+            }
+
             @if (View.Teams.Count > 8)
             {
                 <input class="input score-filter"
@@ -48,27 +97,65 @@ else
 
         @* The bonus is offered, never applied silently — he works from a physical stack and may
            score out of order, so he is the authority on who actually arrived first. *@
-        @if (question.AllowsFirstCorrectBonus && suggested is not null && holder is null)
+        @if (question.AllowsFirstCorrectBonus)
         {
-            var team = View.Teams.FirstOrDefault(t => t.Id == suggested);
-
-            <div class="score-bonus-prompt panel panel-tight row-between wrap">
-                <div class="stack-sm grow">
-                    <span class="eyebrow">First all-correct</span>
-                    <span>Give +@question.FirstCorrectBonusPoints to <strong>@team?.Team?.Name</strong>?</span>
+            @if (_pickingFirst || (holder is null && perfectTeams.Count > 1))
+            {
+                <div class="score-bonus-prompt panel panel-tight stack-sm">
+                    <div class="row-between wrap">
+                        <span class="eyebrow">First all-correct (+@question.FirstCorrectBonusPoints)</span>
+                        @if (holder is not null)
+                        {
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="ClearFirstAsync">Clear bonus</button>
+                        }
+                        else if (_pickingFirst)
+                        {
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _pickingFirst = false">Cancel</button>
+                        }
+                    </div>
+                    @if (perfectTeams.Count == 0)
+                    {
+                        <span class="muted">No team has full marks on this question yet.</span>
+                    }
+                    else
+                    {
+                        <div class="row wrap">
+                            @foreach (var perfectTeam in perfectTeams)
+                            {
+                                var isSuggested = suggested == perfectTeam.Id;
+                                var isHolder = holder?.Id == perfectTeam.Id;
+                                <button type="button"
+                                        class="btn btn-sm @(isHolder ? "btn-good" : isSuggested ? "btn-primary" : null)"
+                                        @onclick="() => AwardFirstAsync(perfectTeam.Id)">
+                                    @perfectTeam.Team?.Name@(isSuggested && !isHolder ? " (suggested)" : string.Empty)
+                                </button>
+                            }
+                        </div>
+                    }
                 </div>
-                <button class="btn btn-good" @onclick="() => AwardFirstAsync(suggested.Value)">Award</button>
-            </div>
-        }
-        else if (holder is not null)
-        {
-            <div class="score-bonus-held panel panel-tight row-between wrap">
-                <span>
-                    <span class="badge badge-good">+@question.FirstCorrectBonusPoints</span>
-                    First all-correct: <strong>@holder.Team?.Name</strong>
-                </span>
-                <button class="btn btn-ghost btn-sm" @onclick="ClearFirstAsync">Change</button>
-            </div>
+            }
+            else if (suggested is not null && holder is null)
+            {
+                var team = View.Teams.FirstOrDefault(t => t.Id == suggested);
+
+                <div class="score-bonus-prompt panel panel-tight row-between wrap">
+                    <div class="stack-sm grow">
+                        <span class="eyebrow">First all-correct</span>
+                        <span>Give +@question.FirstCorrectBonusPoints to <strong>@team?.Team?.Name</strong>?</span>
+                    </div>
+                    <button type="button" class="btn btn-good" @onclick="() => AwardFirstAsync(suggested.Value)">Award</button>
+                </div>
+            }
+            else if (holder is not null)
+            {
+                <div class="score-bonus-held panel panel-tight row-between wrap">
+                    <span>
+                        <span class="badge badge-good">+@question.FirstCorrectBonusPoints</span>
+                        First all-correct: <strong>@holder.Team?.Name</strong>
+                    </span>
+                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _pickingFirst = true">Change</button>
+                </div>
+            }
         }
 
         @if (View.Teams.Count == 0)
@@ -85,68 +172,71 @@ else
             }
             else
             {
-                    <div class="stack-sm">
-                        @foreach (var gameTeam in teams)
-                        {
-                            var response = View.ResponseFor(question.Id, gameTeam.Id);
-                            var expanded = _expandedTeamId == gameTeam.Id;
-                            var perfect = response is not null && ScoreRules.IsAllCorrect(question, response);
+                <div class="stack-sm">
+                    @foreach (var gameTeam in teams)
+                    {
+                        var response = View.ResponseFor(question.Id, gameTeam.Id);
+                        var expanded = _expandedTeamId == gameTeam.Id;
+                        var perfect = response is not null && ScoreRules.IsAllCorrect(question, response);
 
-                            <div class="score-row @(response is null ? "is-pending" : "is-scored") @(perfect ? "is-perfect" : null)"
-                                 @key="gameTeam.Id">
-                                <div class="score-row-main">
-                                    <button type="button"
-                                            class="score-name grow truncate"
-                                            @onclick="() => Toggle(gameTeam.Id)"
-                                            aria-expanded="@expanded">
-                                        <span class="truncate">@gameTeam.Team?.Name</span>
-                                        <span class="score-earned tabular">
-                                            @if (response is null)
-                                            {
-                                                <span class="faint">—</span>
-                                            }
-                                            else if (response.NotSubmitted)
-                                            {
-                                                <span class="faint">n/s</span>
-                                            }
-                                            else
-                                            {
-                                                @ScoreRules.TotalFor(question, response)
-                                            }
-                                        </span>
-                                    </button>
-
-                                    @* The two taps that absorb most of a night. *@
-                                    <button type="button"
-                                            class="btn score-quick score-quick-all @(perfect ? "is-on" : null)"
-                                            @onclick="() => AllCorrectAsync(gameTeam.Id)">
-                                        @maxPoints
-                                    </button>
-                                    <button type="button"
-                                            class="btn score-quick score-quick-none @(response is not null && !response.NotSubmitted && ScoreRules.TotalFor(question, response) == 0 ? "is-on" : null)"
-                                            @onclick="() => NothingAsync(gameTeam.Id)">
-                                        0
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-ghost score-more"
-                                            aria-label="Partial credit"
-                                            @onclick="() => Toggle(gameTeam.Id)">
-                                        @(expanded ? "▴" : "⋯")
-                                    </button>
-                                </div>
-
-                                @if (expanded)
-                                {
-                                    <div class="score-detail stack-sm">
-                                        @* Direct total: no breakdown to work through, just the
-                                           number he decided the sheet earned. *@
-                                        @if (question.ScoringMode == ScoringMode.DirectTotal)
+                        <div class="score-row @(response is null ? "is-pending" : "is-scored") @(perfect ? "is-perfect" : null)"
+                             @key="gameTeam.Id">
+                            <div class="score-row-main">
+                                <button type="button"
+                                        class="score-name grow truncate"
+                                        @onclick="() => Toggle(gameTeam.Id, response)"
+                                        aria-expanded="@expanded">
+                                    <span class="truncate">@gameTeam.Team?.Name</span>
+                                    <span class="score-earned tabular">
+                                        @if (response is null)
                                         {
-                                            <span class="faint score-label">
-                                                Score — @(response is null || response.NotSubmitted
-                                                    ? "not scored"
-                                                    : $"{ScoreRules.TotalFor(question, response)} of {maxPoints}")
-                                            </span>
+                                            <span class="faint">—</span>
+                                        }
+                                        else if (response.NotSubmitted)
+                                        {
+                                            <span class="faint">n/s</span>
+                                        }
+                                        else
+                                        {
+                                            @ScoreRules.TotalFor(question, response)
+                                        }
+                                    </span>
+                                </button>
+
+                                @* The two taps that absorb most of a night. *@
+                                <button type="button"
+                                        class="btn score-quick score-quick-all @(perfect ? "is-on" : null)"
+                                        @onclick="() => AllCorrectAsync(gameTeam.Id)">
+                                    @maxPoints
+                                </button>
+                                <button type="button"
+                                        class="btn score-quick score-quick-none @(response is not null && !response.NotSubmitted && ScoreRules.TotalFor(question, response) == 0 ? "is-on" : null)"
+                                        @onclick="() => NothingAsync(gameTeam.Id)">
+                                    0
+                                </button>
+                                <button type="button"
+                                        class="btn btn-ghost score-more"
+                                        aria-label="Partial credit"
+                                        @onclick="() => Toggle(gameTeam.Id, response)">
+                                    @(expanded ? "▴" : "⋯")
+                                </button>
+                            </div>
+
+                            @if (expanded)
+                            {
+                                <div class="score-detail stack-sm">
+                                    @* Direct total: no breakdown to work through, just the
+                                       number he decided the sheet earned. *@
+                                    @if (question.ScoringMode == ScoringMode.DirectTotal)
+                                    {
+                                        <span class="faint score-label">
+                                            Score — @(response is null || response.NotSubmitted
+                                                ? "not scored"
+                                                : $"{ScoreRules.TotalFor(question, response)} of {maxPoints}")
+                                        </span>
+
+                                        @if (question.AnswerPoints <= 25)
+                                        {
                                             <div class="score-steps">
                                                 @for (var points = 0; points <= question.AnswerPoints; points++)
                                                 {
@@ -162,6 +252,37 @@ else
                                         }
                                         else
                                         {
+                                            <div class="row wrap">
+                                                <input class="input score-direct-input tabular"
+                                                       type="number"
+                                                       min="0"
+                                                       max="@question.AnswerPoints"
+                                                       @bind="_directInput" />
+                                                <button type="button"
+                                                        class="btn btn-primary btn-sm"
+                                                        @onclick="() => SetAnswerPointsAsync(gameTeam.Id, _directInput)">
+                                                    Set
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm"
+                                                        @onclick="() => SetAnswerPointsAsync(gameTeam.Id, 0)">
+                                                    0
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm"
+                                                        @onclick="() => SetAnswerPointsAsync(gameTeam.Id, question.AnswerPoints / 2)">
+                                                    @(question.AnswerPoints / 2)
+                                                </button>
+                                                <button type="button"
+                                                        class="btn btn-sm"
+                                                        @onclick="() => SetAnswerPointsAsync(gameTeam.Id, question.AnswerPoints)">
+                                                    @question.AnswerPoints
+                                                </button>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
                                         <div class="score-chips">
                                             <button type="button"
                                                     class="score-chip @(response?.GotArtist == true ? "is-on" : null)"
@@ -215,49 +336,57 @@ else
                                                 </div>
                                             </div>
                                         }
-                                        }
+                                    }
 
-                                        @if (question.BonusAnswers.Count > 0)
-                                        {
-                                            var bonusMax = ScoreRules.MaxBonusPoints(question);
+                                    @if (question.BonusAnswers.Count > 0)
+                                    {
+                                        var bonusMax = ScoreRules.MaxBonusPoints(question);
 
-                                            <div class="stack-sm">
-                                                <span class="faint score-label">Bonus — up to @bonusMax</span>
-                                                <div class="score-steps">
-                                                    @for (var points = 0; points <= bonusMax; points++)
-                                                    {
-                                                        var value = points;
+                                        <div class="stack-sm">
+                                            <span class="faint score-label">Bonus — up to @bonusMax</span>
+                                            <div class="score-steps">
+                                                @for (var points = 0; points <= bonusMax; points++)
+                                                {
+                                                    var value = points;
 
-                                                        <button type="button"
-                                                                class="score-step @((response?.BonusPointsAwarded ?? 0) == value && response is not null ? "is-on" : null)"
-                                                                @onclick="() => SetBonusAsync(gameTeam.Id, value)">
-                                                            +@value
-                                                        </button>
-                                                    }
-                                                </div>
+                                                    <button type="button"
+                                                            class="score-step @((response?.BonusPointsAwarded ?? 0) == value && response is not null ? "is-on" : null)"
+                                                            @onclick="() => SetBonusAsync(gameTeam.Id, value)">
+                                                        +@value
+                                                    </button>
+                                                }
                                             </div>
-                                        }
-
-                                        <div class="row wrap score-detail-actions">
-                                            <button type="button"
-                                                    class="btn btn-sm @(response?.NotSubmitted == true ? "btn-danger" : null)"
-                                                    @onclick="() => NotSubmittedAsync(gameTeam.Id)">
-                                                Didn’t turn in
-                                            </button>
-                                            @if (response is not null)
-                                            {
-                                                <button type="button" class="btn btn-ghost btn-sm" @onclick="() => UndoAsync(gameTeam.Id)">
-                                                    Clear
-                                                </button>
-                                            }
-                                            <span class="grow"></span>
-                                            <button type="button" class="btn btn-sm" @onclick="() => _expandedTeamId = null">Done</button>
                                         </div>
+                                    }
+
+                                    <div class="row wrap score-detail-actions">
+                                        @if (question.AllowsFirstCorrectBonus && perfect)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm @(response?.IsFirstCorrect == true ? "btn-good" : null)"
+                                                    @onclick="() => ToggleFirstForRowAsync(gameTeam.Id, response?.IsFirstCorrect == true)">
+                                                ★ First (+@question.FirstCorrectBonusPoints)
+                                            </button>
+                                        }
+                                        <button type="button"
+                                                class="btn btn-sm @(response?.NotSubmitted == true ? "btn-danger" : null)"
+                                                @onclick="() => NotSubmittedAsync(gameTeam.Id)">
+                                            Didn’t turn in
+                                        </button>
+                                        @if (response is not null)
+                                        {
+                                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => UndoAsync(gameTeam.Id)">
+                                                Clear
+                                            </button>
+                                        }
+                                        <span class="grow"></span>
+                                        <button type="button" class="btn btn-sm" @onclick="() => _expandedTeamId = null">Done</button>
                                     </div>
-                                }
-                            </div>
-                        }
-                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
             }
         }
     </div>
@@ -270,8 +399,69 @@ else
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
+    private Guid? _pinnedQuestionId;
     private Guid? _expandedTeamId;
     private string _filter = string.Empty;
+    private bool _pickingFirst;
+    private int _directInput;
+
+    private Question? SelectedQuestion =>
+        _pinnedQuestionId is { } id && View.QuestionsById.TryGetValue(id, out var q)
+            ? q
+            : View.Current;
+
+    private int QuestionNumber(Guid questionId)
+    {
+        for (var i = 0; i < View.Questions.Count; i++)
+        {
+            if (View.Questions[i].Id == questionId)
+            {
+                return i + 1;
+            }
+        }
+
+        return 0;
+    }
+
+    private static string QuestionLabel(Question q, Round r, int number)
+    {
+        var label = q.Kind == QuestionKind.Final
+            ? $"Q{number} · Final"
+            : $"Q{number} · {(string.IsNullOrWhiteSpace(r.Theme) ? $"H{r.Half} R{r.Ordinal}" : r.Theme)}";
+
+        return label;
+    }
+
+    private void OnSelectQuestion(ChangeEventArgs e)
+    {
+        _pickingFirst = false;
+        _expandedTeamId = null;
+
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            _pinnedQuestionId = id == View.Current?.Id ? null : id;
+        }
+        else
+        {
+            _pinnedQuestionId = null;
+        }
+    }
+
+    private void BackToLive()
+    {
+        _pinnedQuestionId = null;
+        _pickingFirst = false;
+        _expandedTeamId = null;
+    }
+
+    private List<GameTeam> PerfectTeamsOn(Question question) =>
+        View.Teams
+            .Select(gt => (Team: gt, Response: View.ResponseFor(question.Id, gt.Id)))
+            .Where(x => x.Response is not null && ScoreRules.IsAllCorrect(question, x.Response))
+            .OrderBy(x => x.Response!.ScoredSequence)
+            .ThenBy(x => x.Response!.ScoredAtUtc)
+            .Select(x => x.Team)
+            .ToList();
 
     /// <summary>
     /// One stable alphabetical list — never regrouped by scoring state.
@@ -295,8 +485,17 @@ else
             .ToList();
     }
 
-    private void Toggle(Guid gameTeamId) =>
-        _expandedTeamId = _expandedTeamId == gameTeamId ? null : gameTeamId;
+    private void Toggle(Guid gameTeamId, Response? response)
+    {
+        if (_expandedTeamId == gameTeamId)
+        {
+            _expandedTeamId = null;
+            return;
+        }
+
+        _expandedTeamId = gameTeamId;
+        _directInput = response is null || response.NotSubmitted ? 0 : response.AnswerPointsAwarded;
+    }
 
     /// <summary>
     /// Rebuilds the full mark set from what is already stored, so a single toggle never wipes the
@@ -327,7 +526,7 @@ else
 
     private async Task ApplyAsync(Func<Question, ScoreInput> build, Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
@@ -338,7 +537,7 @@ else
 
     private async Task AllCorrectAsync(Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
@@ -356,7 +555,7 @@ else
 
     private async Task NothingAsync(Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
@@ -397,15 +596,18 @@ else
             return input with { CorrectAnswerPartIds = parts };
         }, gameTeamId);
 
-    private Task SetAnswerPointsAsync(Guid gameTeamId, int points) =>
-        ApplyAsync(q => CurrentInput(q, gameTeamId) with { AnswerPointsAwarded = points }, gameTeamId);
+    private Task SetAnswerPointsAsync(Guid gameTeamId, int points)
+    {
+        _directInput = points;
+        return ApplyAsync(q => CurrentInput(q, gameTeamId) with { AnswerPointsAwarded = points }, gameTeamId);
+    }
 
     private Task SetBonusAsync(Guid gameTeamId, int points) =>
         ApplyAsync(q => CurrentInput(q, gameTeamId) with { BonusPointsAwarded = points }, gameTeamId);
 
     private async Task NotSubmittedAsync(Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
@@ -428,7 +630,7 @@ else
 
     private async Task UndoAsync(Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
@@ -439,23 +641,37 @@ else
 
     private async Task AwardFirstAsync(Guid gameTeamId)
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
 
         await Scoring.AwardFirstCorrectAsync(question.Id, gameTeamId);
+        _pickingFirst = false;
         await OnChanged.InvokeAsync();
+    }
+
+    private async Task ToggleFirstForRowAsync(Guid gameTeamId, bool currentlyHolder)
+    {
+        if (currentlyHolder)
+        {
+            await ClearFirstAsync();
+        }
+        else
+        {
+            await AwardFirstAsync(gameTeamId);
+        }
     }
 
     private async Task ClearFirstAsync()
     {
-        if (View.Current is not { } question)
+        if (SelectedQuestion is not { } question)
         {
             return;
         }
 
         await Scoring.ClearFirstCorrectAsync(question.Id);
+        _pickingFirst = false;
         await OnChanged.InvokeAsync();
     }
 }

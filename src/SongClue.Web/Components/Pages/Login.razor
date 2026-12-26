@@ -1,0 +1,69 @@
+@page "/login"
+@using SongClue.Web.Infrastructure
+@inject HostAuthOptions HostAuthOptions
+
+<PageTitle>Sign in · SongClue Trivia</PageTitle>
+
+<div class="page-pad login-wrap">
+    <div class="panel stack login-card">
+        <header class="stack-sm">
+            <span class="eyebrow">Gypsy Sparrow presents</span>
+            <h1 class="login-title">SongClue Trivia</h1>
+            <p class="muted no-margin">Host sign-in</p>
+        </header>
+
+        @if (HostAuthOptions.IsMisconfiguredProduction)
+        {
+            <div class="login-error stack-sm">
+                <strong>Host passcode is not configured.</strong>
+                <span>
+                    Set the <code>SongClue__HostPasscode</code> environment variable and restart the
+                    server to unlock host and authoring pages.
+                </span>
+            </div>
+        }
+        else if (HostAuthOptions.IsOpenForDevelopment)
+        {
+            <p class="muted no-margin">
+                No passcode is set in Development mode.
+            </p>
+            <a class="btn btn-primary btn-block" href="@SafeReturnUrl">Continue</a>
+        }
+        else
+        {
+            @if (Error is not null)
+            {
+                <div class="login-error">Wrong passcode. Try again.</div>
+            }
+
+            <form method="post" action="/auth/login" class="stack">
+                <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
+                <div class="field">
+                    <label for="host-passcode">Passcode</label>
+                    <input id="host-passcode"
+                           name="passcode"
+                           type="password"
+                           class="input input-lg"
+                           autocomplete="current-password"
+                           autofocus
+                           required />
+                </div>
+                <button type="submit" class="btn btn-primary btn-hero btn-block">Sign in</button>
+            </form>
+        }
+
+        <div class="login-footer">
+            <a href="/d">Connecting a venue monitor? Enter display code →</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    private string SafeReturnUrl => HostAuth.SanitizeReturnUrl(ReturnUrl);
+}

@@ -79,7 +79,9 @@ public static class Standings
                     Points: scored.Sum(r => ScoreRules.TotalFor(questions[r.QuestionId], r)),
                     QuestionsScored: scored.Count(r => !r.NotSubmitted),
                     FirstCorrectCount: scored.Count(r =>
-                        r.IsFirstCorrect && questions[r.QuestionId].AllowsFirstCorrectBonus),
+                        r.IsFirstCorrect
+                        && questions[r.QuestionId].AllowsFirstCorrectBonus
+                        && ScoreRules.IsAllCorrect(questions[r.QuestionId], r)),
                     RegistrationOrder: gt.RegistrationOrder);
             })
             .OrderByDescending(r => r.Points)

@@ -24,7 +24,7 @@ public sealed class GameSessionService(
         return await db.Games
             .AsNoTrackingWithIdentityResolution()
             .Include(g => g.Season)
-                .ThenInclude(s => s.Venue)
+                .ThenInclude(s => s!.Venue)
             .Include(g => g.Rounds.OrderBy(r => r.Half).ThenBy(r => r.Ordinal))
                 .ThenInclude(r => r.Questions.OrderBy(q => q.Ordinal))
                     .ThenInclude(q => q.AnswerParts.OrderBy(p => p.Ordinal))
@@ -60,7 +60,7 @@ public sealed class GameSessionService(
         return await db.Games
             .AsNoTracking()
             .Include(g => g.Season)
-                .ThenInclude(s => s.Venue)
+                .ThenInclude(s => s!.Venue)
             .Include(g => g.GameTeams)
             .OrderByDescending(g => g.ScheduledFor)
             .Take(take)
@@ -103,6 +103,23 @@ public sealed class GameSessionService(
             game.Status = GameStatus.Complete;
             game.CompletedAtUtc = DateTimeOffset.UtcNow;
             game.DisplayScene = DisplayScene.FinalResults;
+        }, ct);
+
+    /// <summary>
+    /// Moves a finished game back to Live and removes it from the public season page until
+    /// completed again — the recovery path for an accidental finish or late score correction.
+    /// </summary>
+    public Task ReopenAsync(Guid gameId, CancellationToken ct = default) =>
+        MutateAsync(gameId, GameChangeKind.Status, game =>
+        {
+            if (game.Status != GameStatus.Complete)
+            {
+                return;
+            }
+
+            game.Status = GameStatus.Live;
+            game.CompletedAtUtc = null;
+            game.DisplayScene = DisplayScene.Standings;
         }, ct);
 
     /// <summary>

@@ -119,3 +119,7 @@
     padding-left: var(--gap-sm);
     padding-right: var(--gap-sm);
 }
+
+.reg-edit-input {
+    min-height: 40px;
+}

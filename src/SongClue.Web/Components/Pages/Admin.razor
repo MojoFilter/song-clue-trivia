@@ -1,7 +1,11 @@
 @page "/admin"
 @using SongClue.Core.Entities
+@using SongClue.Web.Infrastructure
 @using SongClue.Web.Services
+@attribute [Authorize(Policy = HostAuth.PolicyName)]
 @inject AuthoringService Authoring
+@inject VenueTime Time
+@inject HostAuthOptions HostAuthOptions
 @inject NavigationManager Nav
 
 <PageTitle>Set up · SongClue Trivia</PageTitle>
@@ -9,7 +13,15 @@
 <div class="page-pad center-narrow stack">
     <header class="stack-sm">
         <span class="eyebrow">SongClue Trivia</span>
-        <h1 class="admin-title">Set up</h1>
+        <div class="row-between wrap">
+            <h1 class="admin-title">Set up</h1>
+            @if (HostAuthOptions.IsPasscodeConfigured)
+            {
+                <form method="post" action="/auth/logout">
+                    <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+                </form>
+            }
+        </div>
         <p class="muted no-margin">Seasons, venues, and the games you write ahead of the night.</p>
     </header>
 
@@ -102,15 +114,45 @@
             <div class="stack-sm">
                 @foreach (var venue in _venues)
                 {
-                    <div class="admin-row is-static" @key="venue.Id">
-                        <div class="grow truncate">
-                            <strong>@venue.Name</strong>
-                            @if (venue.City is { Length: > 0 })
-                            {
-                                <span class="faint"> · @venue.City</span>
-                            }
+                    @if (_editingVenueId == venue.Id)
+                    {
+                        <div class="panel panel-tight stack-sm" @key="venue.Id">
+                            <div class="admin-two">
+                                <div class="field">
+                                    <label for="@($"venue-edit-name-{venue.Id}")">Name</label>
+                                    <input id="@($"venue-edit-name-{venue.Id}")" class="input" @bind="_editVenueName" />
+                                </div>
+                                <div class="field">
+                                    <label for="@($"venue-edit-city-{venue.Id}")">City</label>
+                                    <input id="@($"venue-edit-city-{venue.Id}")" class="input" @bind="_editVenueCity" />
+                                </div>
+                            </div>
+                            <div class="row wrap">
+                                <button type="button"
+                                        class="btn btn-primary btn-sm"
+                                        disabled="@(string.IsNullOrWhiteSpace(_editVenueName) || _busy)"
+                                        @onclick="() => SaveVenueAsync(venue.Id)">
+                                    Save
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" @onclick="CancelEditVenue">Cancel</button>
+                            </div>
                         </div>
-                    </div>
+                    }
+                    else
+                    {
+                        <div class="admin-row is-static" @key="venue.Id">
+                            <div class="grow truncate">
+                                <strong>@venue.Name</strong>
+                                @if (venue.City is { Length: > 0 })
+                                {
+                                    <span class="faint"> · @venue.City</span>
+                                }
+                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="() => StartEditVenue(venue)">
+                                Edit
+                            </button>
+                        </div>
+                    }
                 }
             </div>
         }
@@ -145,7 +187,7 @@
 
     private string _seasonName = string.Empty;
     private string _seasonVenueId = string.Empty;
-    private DateOnly _seasonStart = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _seasonStart;
     private int _seasonGames = 8;
 
     private bool CanCreateSeason =>
@@ -156,7 +198,15 @@
     private string _venueName = string.Empty;
     private string _venueCity = string.Empty;
 
-    protected override async Task OnInitializedAsync() => await RefreshAsync();
+    private Guid? _editingVenueId;
+    private string _editVenueName = string.Empty;
+    private string _editVenueCity = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _seasonStart = Time.Today();
+        await RefreshAsync();
+    }
 
     private async Task RefreshAsync()
     {
@@ -195,6 +245,36 @@
             _venueName = string.Empty;
             _venueCity = string.Empty;
 
+            await RefreshAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartEditVenue(Venue venue)
+    {
+        _editingVenueId = venue.Id;
+        _editVenueName = venue.Name;
+        _editVenueCity = venue.City ?? string.Empty;
+    }
+
+    private void CancelEditVenue()
+    {
+        _editingVenueId = null;
+        _editVenueName = string.Empty;
+        _editVenueCity = string.Empty;
+    }
+
+    private async Task SaveVenueAsync(Guid venueId)
+    {
+        _busy = true;
+
+        try
+        {
+            await Authoring.UpdateVenueAsync(venueId, _editVenueName, _editVenueCity);
+            CancelEditVenue();
             await RefreshAsync();
         }
         finally

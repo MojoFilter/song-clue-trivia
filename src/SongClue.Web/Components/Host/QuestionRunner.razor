@@ -50,9 +50,12 @@
 
             <div class="run-worth row wrap">
                 <span class="badge">@ScoreRules.MaxPoints(question) pts</span>
-                <span class="badge">Artist @question.ArtistPoints</span>
-                <span class="badge">Title @question.TitlePoints</span>
-                <span class="badge">Answer @ScoreRules.MaxAnswerPoints(question)</span>
+                @if (question.ScoringMode == ScoringMode.Components)
+                {
+                    <span class="badge">Artist @question.ArtistPoints</span>
+                    <span class="badge">Title @question.TitlePoints</span>
+                    <span class="badge">Answer @ScoreRules.MaxAnswerPoints(question)</span>
+                }
                 @if (question.AllowsFirstCorrectBonus)
                 {
                     <span class="badge badge-live">+@question.FirstCorrectBonusPoints first all-correct</span>
@@ -180,9 +183,41 @@
 
         @if (View.NextQuestion is null && View.Game.Status != GameStatus.Complete)
         {
-            <button class="btn btn-danger btn-block" @onclick="CompleteAsync">
-                Finish the night &amp; publish results
-            </button>
+            @if (_confirmComplete)
+            {
+                <div class="panel panel-tight stack-sm">
+                    <span class="muted">Finish the night and publish results to the public season page?</span>
+                    <div class="row wrap">
+                        <button class="btn btn-danger grow" @onclick="CompleteAsync">Confirm &amp; publish</button>
+                        <button class="btn grow" @onclick="() => _confirmComplete = false">Cancel</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button class="btn btn-danger btn-block" @onclick="() => _confirmComplete = true">
+                    Finish the night &amp; publish results
+                </button>
+            }
+        }
+        else if (View.Game.Status == GameStatus.Complete)
+        {
+            @if (_confirmReopen)
+            {
+                <div class="panel panel-tight stack-sm">
+                    <span class="muted">Reopen this game and hide its scores from the public season page?</span>
+                    <div class="row wrap">
+                        <button class="btn btn-primary grow" @onclick="ReopenAsync">Confirm reopen</button>
+                        <button class="btn grow" @onclick="() => _confirmReopen = false">Cancel</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <button class="btn btn-ghost btn-block" @onclick="() => _confirmReopen = true">
+                    Reopen night
+                </button>
+            }
         }
     }
 </div>
@@ -207,6 +242,8 @@
     public EventCallback OnGoToScoring { get; set; }
 
     private bool _answersOpen;
+    private bool _confirmComplete;
+    private bool _confirmReopen;
 
     /// <summary>Split in two halves so it can be read aloud or typed on a remote without losing place.</summary>
     private string FormattedDisplayCode => View.Game.DisplayToken.Length == 8
@@ -263,7 +300,15 @@
 
     private async Task CompleteAsync()
     {
+        _confirmComplete = false;
         await Session.CompleteAsync(View.Game.Id);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ReopenAsync()
+    {
+        _confirmReopen = false;
+        await Session.ReopenAsync(View.Game.Id);
         await OnChanged.InvokeAsync();
     }
 }

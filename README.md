@@ -39,15 +39,62 @@ deployment possible if venue connectivity ever proves unreliable:
 ConnectionStrings__songcluedb="Host=localhost;Database=songclue;Username=postgres;Password=postgres" dotnet run --project src/SongClue.Web
 ```
 
+### Configuration & Docker
+
+Environment variables for cloud or container deployments:
+
+- `ConnectionStrings__songcluedb` — PostgreSQL connection string (required).
+- `SongClue__HostPasscode` — single-host passcode protecting `/`, `/host/*`, and `/admin/*`.
+  In `Development` mode, leaving this blank keeps host pages open for local testing. In
+  `Production`, host pages stay locked until a passcode is set. Public routes (`/d`, `/d/{code}`,
+  `/s/{slug}`) remain anonymous.
+- `SongClue__TimeZone` — IANA timezone for displaying and scheduling game dates (defaults to
+  `America/New_York`).
+
+Build and run as a **single-instance** container with WebSockets enabled:
+
+```bash
+docker build -t songclue-trivia .
+docker run -p 8080:8080 \
+  -e ConnectionStrings__songcluedb="Host=...;Database=songclue;Username=...;Password=..." \
+  -e SongClue__HostPasscode="change-me" \
+  -e SongClue__TimeZone="America/New_York" \
+  songclue-trivia
+```
+
+### Deploying to Azure Container Apps + Neon ($0/mo)
+
+1. **Create a free PostgreSQL database on Neon** and copy the connection string (either the
+   `postgresql://...` URI or ADO.NET format — both are accepted).
+2. **Push to `main` on GitHub.** [deploy-azure.yml](.github/workflows/deploy-azure.yml) builds
+   and pushes the container image to GitHub Container Registry (`ghcr.io`).
+3. **Provision the Azure Container App** (pinned to `0..1` replicas to stay in the free grant
+   and keep the in-process broadcaster single-instance):
+   ```powershell
+   az login
+   .\scripts\deploy-azure.ps1 `
+     -ConnectionString "postgresql://..." `
+     -HostPasscode "your-host-passcode"
+   ```
+   If your `ghcr.io` package is private, pass `-GhcrUsername` and `-GhcrToken` (a GitHub PAT with
+   `read:packages`), or set the package visibility to Public in GitHub.
+4. **Optional auto-deploy & custom domain**:
+   - In GitHub repo Settings → Secrets and variables → Actions, set variables
+     `AZURE_CONTAINER_APP=songclue-trivia` and `AZURE_RESOURCE_GROUP=songclue-rg`, plus secret
+     `AZURE_CREDENTIALS` from `az ad sp create-for-rbac --sdk-auth` so future pushes deploy
+     automatically.
+   - Add a custom domain with a free managed TLS cert in Azure Portal → Container App → Custom
+     domains.
+
 ### Tests
 
 ```bash
 dotnet test
 ```
 
-126 tests, all against `SongClue.Core` — the scoring rules, standings, team matching, game
-scaffolding, and demo content. The engine is pure functions over plain objects, so none of it
-needs a database.
+160 tests, all against `SongClue.Core` — the scoring rules, standings, team matching, game
+scaffolding, cross-venue cloning, connection string normalization, and demo content. The engine is
+pure functions over plain objects, so none of it needs a database.
 
 ### Migrations
 
@@ -177,7 +224,4 @@ Settled:
 ## Not built yet
 
 - **Audio playback** — deliberately deferred pending question 1.
-- **Authentication** — every route is currently open. The display already uses a read-only code
-  that can't mutate anything, but `/admin` and `/host` need a single-host credential before this
-  goes anywhere public.
 - **Bulk question import** — worth shaping around however he preps questions today.

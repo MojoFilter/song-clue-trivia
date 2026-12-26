@@ -1,7 +1,11 @@
 @page "/admin/season/{SeasonId:guid}"
 @using SongClue.Core.Entities
+@using SongClue.Web.Infrastructure
 @using SongClue.Web.Services
+@attribute [Authorize(Policy = HostAuth.PolicyName)]
 @inject AuthoringService Authoring
+@inject RegistrationService Registration
+@inject VenueTime Time
 @inject NavigationManager Nav
 
 <PageTitle>@(_season?.Name ?? "Season") · Set up</PageTitle>
@@ -15,7 +19,13 @@
     {
         <header class="stack-sm">
             <a class="faint season-back" href="/admin">‹ All seasons</a>
-            <h1 class="season-title">@(_season.Venue?.Name ?? "No venue")</h1>
+            <div class="row wrap">
+                <h1 class="season-title">@(_season.Venue?.Name ?? "No venue")</h1>
+                @if (!_season.IsActive)
+                {
+                    <span class="badge">Archived</span>
+                }
+            </div>
             <p class="muted no-margin">
                 @_season.Name
                 · @_season.Games.Count of @_season.GameCount games
@@ -23,6 +33,13 @@
                 · <a href="@($"/s/{_season.Slug}")" target="_blank" rel="noopener">public page ↗</a>
             </p>
         </header>
+
+        @if (_feedback is not null)
+        {
+            <div class="panel panel-tight" style="@(_feedbackIsError ? "border-color: var(--terracotta); color: var(--terracotta-bright);" : "border-color: var(--sage); color: var(--sage-bright);")">
+                @_feedback
+            </div>
+        }
 
         <div class="panel stack">
             <h2 class="season-heading">New game night</h2>
@@ -43,7 +60,7 @@
                         @foreach (var game in _cloneable)
                         {
                             <option value="@game.Id">
-                                @game.ScheduledFor.ToLocalTime().ToString("d MMM yyyy")
+                                @CloneLabel(game)
                             </option>
                         }
                     </select>
@@ -54,8 +71,39 @@
             </div>
             <span class="faint season-hint">
                 A new game is scaffolded with 9 rounds plus the final — 19 questions, 200 points.
+                Cloning works across venues and seasons.
             </span>
         </div>
+
+        <details class="panel stack">
+            <summary class="season-heading" style="cursor: pointer;">Season settings</summary>
+            <div class="stack" style="padding-top: var(--gap-sm);">
+                <div class="field">
+                    <label for="edit-season-name">Name</label>
+                    <input id="edit-season-name" class="input" @bind="_editSeasonName" />
+                </div>
+                <div class="field">
+                    <label for="edit-season-games">Planned games</label>
+                    <input id="edit-season-games" class="input" type="number" min="1" max="52" @bind="_editSeasonGames" />
+                </div>
+                <div class="field">
+                    <label for="edit-season-prize">Prize notes</label>
+                    <textarea id="edit-season-prize" class="textarea" placeholder="Shown on the public season page" @bind="_editSeasonPrize"></textarea>
+                </div>
+                <label class="row" style="cursor: pointer;">
+                    <input type="checkbox" style="width: 20px; height: 20px; accent-color: var(--brass);" @bind="_editSeasonActive" />
+                    <span>Active season</span>
+                </label>
+                <div class="row wrap">
+                    <button type="button"
+                            class="btn btn-primary btn-sm"
+                            disabled="@(string.IsNullOrWhiteSpace(_editSeasonName) || _busy)"
+                            @onclick="SaveSeasonSettingsAsync">
+                        Save season settings
+                    </button>
+                </div>
+            </div>
+        </details>
 
         <section class="stack-sm">
             <h2 class="season-heading">Games</h2>
@@ -72,7 +120,7 @@
                         <div class="season-game" @key="game.Id">
                             <div class="grow stack-sm">
                                 <div class="row wrap">
-                                    <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
+                                    <strong>@Time.ToVenueTime(game.ScheduledFor).ToString("ddd d MMM")</strong>
                                     <span class="badge @StatusClass(game.Status)">@StatusLabel(game.Status)</span>
                                     @if (game.IsDemo)
                                     {
@@ -80,7 +128,7 @@
                                     }
                                 </div>
                                 <span class="faint season-game-meta">
-                                    @game.ScheduledFor.ToLocalTime().ToString("h:mm tt")
+                                    @Time.ToVenueTime(game.ScheduledFor).ToString("h:mm tt")
                                     @if (game.GameTeams.Count > 0)
                                     {
                                         <span>· @game.GameTeams.Count teams</span>
@@ -88,15 +136,87 @@
                                     · code @game.DisplayToken
                                 </span>
                             </div>
-                            <div class="row season-game-actions">
-                                <a class="btn btn-sm" href="@($"/admin/game/{game.Id}")">Questions</a>
-                                <a class="btn btn-sm btn-primary" href="@($"/host/{game.Id}")">Host</a>
+                            <div class="row wrap season-game-actions">
+                                @if (_confirmDeleteGameId == game.Id)
+                                {
+                                    <button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => DeleteGameAsync(game.Id)">Confirm</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _confirmDeleteGameId = null">Cancel</button>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-sm" href="@($"/admin/game/{game.Id}")">Questions</a>
+                                    <a class="btn btn-sm btn-primary" href="@($"/host/{game.Id}")">Host</a>
+                                    @if (game.GameTeams.Count == 0)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-ghost btn-sm"
+                                                title="Delete unscored game"
+                                                @onclick="() => _confirmDeleteGameId = game.Id">
+                                            Delete
+                                        </button>
+                                    }
+                                }
                             </div>
                         </div>
                     }
                 </div>
             }
         </section>
+
+        @if (_season.Teams.Count > 0)
+        {
+            <details class="panel stack">
+                <summary class="season-heading" style="cursor: pointer;">Teams (@_season.Teams.Count)</summary>
+                <div class="stack-sm" style="padding-top: var(--gap-sm);">
+                    @foreach (var team in _season.Teams.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase))
+                    {
+                        <div class="season-game" @key="team.Id">
+                            @if (_editingTeamId == team.Id)
+                            {
+                                <div class="row wrap grow">
+                                    <input class="input grow" style="min-height: 40px;" @bind="_editTeamName" />
+                                    <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => SaveTeamRenameAsync(team.Id)">Save</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => _editingTeamId = null">Cancel</button>
+                                </div>
+                            }
+                            else if (_mergingTeamId == team.Id)
+                            {
+                                <div class="stack-sm grow">
+                                    <span class="faint season-game-meta">Merge <strong>@team.Name</strong> into:</span>
+                                    <div class="row wrap">
+                                        <select class="select grow" style="min-height: 40px;" @bind="_mergeTargetId">
+                                            <option value="">Choose target team…</option>
+                                            @foreach (var target in _season.Teams.Where(t => t.Id != team.Id).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase))
+                                            {
+                                                <option value="@target.Id">@target.Name</option>
+                                            }
+                                        </select>
+                                        <button type="button"
+                                                class="btn btn-danger btn-sm"
+                                                disabled="@(_mergeTargetId is null || _busy)"
+                                                @onclick="() => MergeTeamAsync(team.Id)">
+                                            Confirm merge
+                                        </button>
+                                        <button type="button" class="btn btn-ghost btn-sm" @onclick="CancelMerge">Cancel</button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <strong class="grow truncate">@team.Name</strong>
+                                <div class="row wrap">
+                                    <button type="button" class="btn btn-ghost btn-sm" @onclick="() => StartTeamRename(team)">Rename</button>
+                                    @if (_season.Teams.Count > 1)
+                                    {
+                                        <button type="button" class="btn btn-ghost btn-sm" @onclick="() => StartMerge(team.Id)">Merge…</button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </details>
+        }
     }
 </div>
 
@@ -108,38 +228,53 @@
     private List<Game> _cloneable = [];
     private bool _loaded;
     private bool _busy;
+    private string? _feedback;
+    private bool _feedbackIsError;
 
-    private DateTime _scheduledFor = DefaultGameTime();
+    private DateTime _scheduledFor;
     private Guid? _cloneFromId;
+    private Guid? _confirmDeleteGameId;
 
-    /// <summary>
-    /// Next Tuesday at 7pm — his nights are Tuesday and Wednesday, so this is usually right or
-    /// one nudge away, which beats typing a full date every time.
-    /// </summary>
-    private static DateTime DefaultGameTime()
+    private string _editSeasonName = string.Empty;
+    private int _editSeasonGames = 8;
+    private string _editSeasonPrize = string.Empty;
+    private bool _editSeasonActive;
+
+    private Guid? _editingTeamId;
+    private string _editTeamName = string.Empty;
+
+    private Guid? _mergingTeamId;
+    private Guid? _mergeTargetId;
+
+    protected override async Task OnParametersSetAsync()
     {
-        var date = DateTime.Today.AddDays(1);
-
-        while (date.DayOfWeek != DayOfWeek.Tuesday)
-        {
-            date = date.AddDays(1);
-        }
-
-        return date.AddHours(19);
+        _scheduledFor = Time.NextTuesdayAt(19);
+        await RefreshAsync();
     }
-
-    protected override async Task OnParametersSetAsync() => await RefreshAsync();
 
     private async Task RefreshAsync()
     {
         _season = await Authoring.GetSeasonAsync(SeasonId);
         _loaded = true;
 
-        // Only nights that actually have questions written are worth cloning.
-        _cloneable = _season?.Games
-            .Where(g => !g.IsDemo)
-            .Take(12)
-            .ToList() ?? [];
+        if (_season is not null)
+        {
+            _editSeasonName = _season.Name;
+            _editSeasonGames = _season.GameCount;
+            _editSeasonPrize = _season.PrizeNotes ?? string.Empty;
+            _editSeasonActive = _season.IsActive;
+        }
+
+        _cloneable = await Authoring.ListCloneableGamesAsync();
+    }
+
+    private string CloneLabel(Game game)
+    {
+        var venue = game.Venue?.Name ?? "No venue";
+        var season = game.Season?.Name ?? "Season";
+        var date = Time.ToVenueTime(game.ScheduledFor).ToString("d MMM yyyy");
+
+        return $"{venue} — {season} · {date}";
     }
 
     private async Task CreateGameAsync()
@@ -148,10 +283,7 @@
 
         try
         {
-            var id = await Authoring.CreateGameAsync(
-                SeasonId,
-                new DateTimeOffset(_scheduledFor, TimeZoneInfo.Local.GetUtcOffset(_scheduledFor)));
-
+            var id = await Authoring.CreateGameAsync(SeasonId, Time.FromVenueLocal(_scheduledFor));
             Nav.NavigateTo($"/admin/game/{id}");
         }
         finally
@@ -173,9 +305,142 @@
         {
             var id = await Authoring.CloneGameAsync(
                 _cloneFromId.Value,
-                new DateTimeOffset(_scheduledFor, TimeZoneInfo.Local.GetUtcOffset(_scheduledFor)));
+                Time.FromVenueLocal(_scheduledFor),
+                targetSeasonId: SeasonId);
 
             Nav.NavigateTo($"/admin/game/{id}");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SaveSeasonSettingsAsync()
+    {
+        _busy = true;
+        _feedback = null;
+
+        try
+        {
+            await Authoring.UpdateSeasonAsync(
+                SeasonId,
+                _editSeasonName,
+                _editSeasonGames,
+                _editSeasonPrize,
+                _editSeasonActive);
+
+            await RefreshAsync();
+            _feedback = "Season settings saved.";
+            _feedbackIsError = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteGameAsync(Guid gameId)
+    {
+        _busy = true;
+        _feedback = null;
+
+        try
+        {
+            var deleted = await Authoring.DeleteGameAsync(gameId);
+            _confirmDeleteGameId = null;
+
+            if (!deleted)
+            {
+                _feedback = "Could not delete that game because scores have already been recorded.";
+                _feedbackIsError = true;
+                return;
+            }
+
+            await RefreshAsync();
+            _feedback = "Game deleted.";
+            _feedbackIsError = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartTeamRename(Team team)
+    {
+        _editingTeamId = team.Id;
+        _editTeamName = team.Name;
+        _mergingTeamId = null;
+        _feedback = null;
+    }
+
+    private async Task SaveTeamRenameAsync(Guid teamId)
+    {
+        _busy = true;
+        _feedback = null;
+
+        try
+        {
+            var ok = await Registration.RenameAsync(teamId, _editTeamName);
+
+            if (!ok)
+            {
+                _feedback = "Could not rename — name is blank or already used in this season.";
+                _feedbackIsError = true;
+                return;
+            }
+
+            _editingTeamId = null;
+            await RefreshAsync();
+            _feedback = "Team renamed.";
+            _feedbackIsError = false;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void StartMerge(Guid sourceTeamId)
+    {
+        _mergingTeamId = sourceTeamId;
+        _mergeTargetId = null;
+        _editingTeamId = null;
+        _feedback = null;
+    }
+
+    private void CancelMerge()
+    {
+        _mergingTeamId = null;
+        _mergeTargetId = null;
+    }
+
+    private async Task MergeTeamAsync(Guid sourceTeamId)
+    {
+        if (_mergeTargetId is not { } targetTeamId)
+        {
+            return;
+        }
+
+        _busy = true;
+        _feedback = null;
+
+        try
+        {
+            var (ok, error) = await Authoring.MergeTeamsAsync(sourceTeamId, targetTeamId);
+
+            if (!ok)
+            {
+                _feedback = error ?? "Could not merge those teams.";
+                _feedbackIsError = true;
+                return;
+            }
+
+            CancelMerge();
+            await RefreshAsync();
+            _feedback = "Teams merged.";
+            _feedbackIsError = false;
         }
         finally
         {

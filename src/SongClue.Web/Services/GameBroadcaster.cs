@@ -65,19 +65,21 @@ public sealed class GameBroadcaster(ILogger<GameBroadcaster> logger)
             return;
         }
 
-        foreach (var (token, handler) in forGame)
+        var tasks = forGame.Select(async pair =>
         {
             try
             {
-                await handler(change);
+                await pair.Value(change);
             }
             catch (Exception ex)
             {
                 // A dead circuit that never disposed cleanly. Drop it and carry on.
                 logger.LogDebug(ex, "Dropping unresponsive listener for game {GameId}.", change.GameId);
-                forGame.TryRemove(token, out _);
+                forGame.TryRemove(pair.Key, out _);
             }
-        }
+        });
+
+        await Task.WhenAll(tasks);
     }
 
     private void Unsubscribe(Guid gameId, Guid token)

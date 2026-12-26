@@ -1,8 +1,12 @@
 @page "/"
 @using SongClue.Core.Entities
+@using SongClue.Web.Infrastructure
 @using SongClue.Web.Services
+@attribute [Authorize(Policy = HostAuth.PolicyName)]
 @inject GameSessionService Session
 @inject DemoGameService Demo
+@inject VenueTime Time
+@inject HostAuthOptions HostAuthOptions
 @inject NavigationManager Nav
 
 <PageTitle>SongClue Trivia</PageTitle>
@@ -14,6 +18,12 @@
         <p class="muted">Pick tonight's game, or start a practice run.</p>
         <div class="row wrap">
             <a class="btn btn-sm" href="/admin">Set up seasons &amp; questions</a>
+            @if (HostAuthOptions.IsPasscodeConfigured)
+            {
+                <form method="post" action="/auth/logout">
+                    <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+                </form>
+            }
         </div>
     </header>
 
@@ -44,7 +54,7 @@
                             <span class="badge @StatusClass(game.Status)">@StatusLabel(game.Status)</span>
                         </div>
                         <span class="muted game-card-meta">
-                            @game.ScheduledFor.ToLocalTime().ToString("ddd d MMM, h:mm tt")
+                            @Time.ToVenueTime(game.ScheduledFor).ToString("ddd d MMM, h:mm tt")
                             · @game.Season?.Name
                             · @game.GameTeams.Count @(game.GameTeams.Count == 1 ? "team" : "teams")
                         </span>

@@ -125,9 +125,14 @@
             }
             else
             {
-                <div class="field">
-                    <label for="@($"answer-{Question.Id}")">Answer</label>
-                    <input id="@($"answer-{Question.Id}")" class="input" @bind="_answerText" />
+                <div class="stack-sm">
+                    <div class="field">
+                        <label for="@($"answer-{Question.Id}")">Answer</label>
+                        <input id="@($"answer-{Question.Id}")" class="input" @bind="_answerText" />
+                    </div>
+                    <button type="button" class="btn btn-sm" @onclick="AddPartAsync">
+                        Split into multiple parts
+                    </button>
                 </div>
             }
 
@@ -293,9 +298,8 @@
         }
     }
 
-    private async Task SaveAsync()
-    {
-        await Authoring.SaveQuestionAsync(new QuestionEdit(
+    private Task SaveCurrentFieldsAsync() =>
+        Authoring.SaveQuestionAsync(new QuestionEdit(
             Question.Id,
             _prompt,
             _artist,
@@ -310,6 +314,10 @@
             _mode,
             _partEdits));
 
+    private async Task SaveAsync()
+    {
+        await SaveCurrentFieldsAsync();
+
         _status = "Saved.";
 
         await OnSaved.InvokeAsync();
@@ -317,18 +325,21 @@
 
     private async Task AddPartAsync()
     {
+        await SaveCurrentFieldsAsync();
         await Authoring.AddAnswerPartAsync(Question.Id);
         await OnSaved.InvokeAsync();
     }
 
     private async Task RemovePartAsync(Guid partId)
     {
+        await SaveCurrentFieldsAsync();
         await Authoring.RemoveAnswerPartAsync(partId);
         await OnSaved.InvokeAsync();
     }
 
     private async Task AddBonusAsync()
     {
+        await SaveCurrentFieldsAsync();
         await Authoring.AddBonusAnswerAsync(Question.Id, _newBonusText, _newBonusPoints);
 
         _newBonusText = string.Empty;
@@ -339,6 +350,7 @@
 
     private async Task RemoveBonusAsync(Guid bonusId)
     {
+        await SaveCurrentFieldsAsync();
         await Authoring.RemoveBonusAnswerAsync(bonusId);
         await OnSaved.InvokeAsync();
     }

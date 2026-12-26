@@ -1,6 +1,7 @@
 @page "/s/{Slug}"
 @using SongClue.Web.Services
 @inject SeasonService Seasons
+@inject VenueTime Time
 
 @* Venue in the tab title too: concurrent seasons share names, so "Fall 2026" alone would give
    three identical tabs. *@
@@ -77,8 +78,8 @@
                     @foreach (var game in _page.UpcomingGames)
                     {
                         <div class="season-date row-between wrap" @key="game.Id">
-                            <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
-                            <span class="muted">@game.ScheduledFor.ToLocalTime().ToString("h:mm tt")</span>
+                            <strong>@Time.ToVenueTime(game.ScheduledFor).ToString("ddd d MMM")</strong>
+                            <span class="muted">@Time.ToVenueTime(game.ScheduledFor).ToString("h:mm tt")</span>
                         </div>
                     }
                 </div>
@@ -93,7 +94,7 @@
                     @foreach (var game in _page.CompletedGames)
                     {
                         <div class="season-date row-between wrap" @key="game.Id">
-                            <strong>@game.ScheduledFor.ToLocalTime().ToString("ddd d MMM")</strong>
+                            <strong>@Time.ToVenueTime(game.ScheduledFor).ToString("ddd d MMM")</strong>
                             <span class="muted">@game.GameTeams.Count teams</span>
                         </div>
                     }

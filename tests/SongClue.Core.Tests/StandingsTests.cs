@@ -138,6 +138,20 @@ public class GameStandingsTests
     }
 
     [Fact]
+    public void First_correct_count_ignores_a_stale_flag_on_an_imperfect_sheet()
+    {
+        var q = TestGame.Regular();
+        var sheet = TestGame.Sheet(q, artist: false, title: true, answerPoints: 8);
+        sheet.IsFirstCorrect = true;
+
+        var team = TestGame.Registered("Oops", 1, sheet);
+        var row = Assert.Single(Standings.ForGame([team], TestGame.Lookup(q)));
+
+        Assert.Equal(9, row.Points);
+        Assert.Equal(0, row.FirstCorrectCount);
+    }
+
+    [Fact]
     public void Responses_to_questions_outside_the_lookup_are_ignored()
     {
         // Guards against a partially loaded graph quietly inflating scores.

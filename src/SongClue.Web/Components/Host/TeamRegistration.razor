@@ -70,39 +70,59 @@
                 <div class="reg-row" @key="gameTeam.Id">
                     <span class="reg-order tabular">@gameTeam.RegistrationOrder</span>
 
-                    <div class="grow truncate">
-                        <div class="reg-name truncate" title="@gameTeam.Team?.Name">@gameTeam.Team?.Name</div>
-                        @if (scored)
-                        {
-                            <div class="faint reg-row-sub">
-                                @gameTeam.Responses.Count scored · @View.PointsFor(gameTeam.Id) pts
-                            </div>
-                        }
-                    </div>
-
-                    <div class="row reg-players">
-                        <button type="button"
-                                class="btn btn-sm reg-step"
-                                aria-label="@($"Fewer players on {gameTeam.Team?.Name}")"
-                                disabled="@(gameTeam.PlayerCount <= 1)"
-                                @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount - 1)">−</button>
-                        <span class="reg-count tabular">@gameTeam.PlayerCount</span>
-                        <button type="button"
-                                class="btn btn-sm reg-step"
-                                aria-label="@($"More players on {gameTeam.Team?.Name}")"
-                                @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount + 1)">+</button>
-                    </div>
-
-                    @if (!scored)
+                    @if (_editingTeamId == gameTeam.TeamId)
                     {
-                        <button type="button"
-                                class="btn btn-ghost btn-sm reg-remove"
-                                aria-label="@($"Remove {gameTeam.Team?.Name}")"
-                                @onclick="() => RemoveAsync(gameTeam)">✕</button>
+                        <div class="row grow wrap reg-edit">
+                            <input class="input reg-edit-input grow"
+                                   value="@_editName"
+                                   @oninput="e => _editName = e.Value?.ToString() ?? string.Empty"
+                                   @onkeydown="e => OnEditKeyDownAsync(e, gameTeam.TeamId)" />
+                            <button type="button" class="btn btn-primary btn-sm" @onclick="() => SaveRenameAsync(gameTeam.TeamId)">Save</button>
+                            <button type="button" class="btn btn-ghost btn-sm" @onclick="CancelRename">Cancel</button>
+                        </div>
                     }
                     else
                     {
-                        <span class="reg-locked" title="Already scored — cannot be removed" aria-hidden="true">🔒</span>
+                        <div class="grow truncate">
+                            <div class="reg-name truncate" title="@gameTeam.Team?.Name">@gameTeam.Team?.Name</div>
+                            @if (scored)
+                            {
+                                <div class="faint reg-row-sub">
+                                    @gameTeam.Responses.Count scored · @View.PointsFor(gameTeam.Id) pts
+                                </div>
+                            }
+                        </div>
+
+                        <div class="row reg-players">
+                            <button type="button"
+                                    class="btn btn-sm reg-step"
+                                    aria-label="@($"Fewer players on {gameTeam.Team?.Name}")"
+                                    disabled="@(gameTeam.PlayerCount <= 1)"
+                                    @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount - 1)">−</button>
+                            <span class="reg-count tabular">@gameTeam.PlayerCount</span>
+                            <button type="button"
+                                    class="btn btn-sm reg-step"
+                                    aria-label="@($"More players on {gameTeam.Team?.Name}")"
+                                    @onclick="() => SetPlayersAsync(gameTeam, gameTeam.PlayerCount + 1)">+</button>
+                        </div>
+
+                        <button type="button"
+                                class="btn btn-ghost btn-sm reg-remove"
+                                aria-label="@($"Rename {gameTeam.Team?.Name}")"
+                                title="Rename team"
+                                @onclick="() => StartRename(gameTeam)">✎</button>
+
+                        @if (!scored)
+                        {
+                            <button type="button"
+                                    class="btn btn-ghost btn-sm reg-remove"
+                                    aria-label="@($"Remove {gameTeam.Team?.Name}")"
+                                    @onclick="() => RemoveAsync(gameTeam)">✕</button>
+                        }
+                        else
+                        {
+                            <span class="reg-locked" title="Already scored — cannot be removed" aria-hidden="true">🔒</span>
+                        }
                     }
                 </div>
             }
@@ -122,6 +142,8 @@
     private List<TeamSuggestion> _suggestions = [];
     private string? _message;
     private bool _messageIsWarning;
+    private Guid? _editingTeamId;
+    private string _editName = string.Empty;
 
     private bool CanAdd => !string.IsNullOrWhiteSpace(_typed);
 
@@ -198,6 +220,48 @@
             return;
         }
 
+        await OnChanged.InvokeAsync();
+    }
+
+    private void StartRename(GameTeam gameTeam)
+    {
+        _editingTeamId = gameTeam.TeamId;
+        _editName = gameTeam.Team?.Name ?? string.Empty;
+        _message = null;
+    }
+
+    private void CancelRename()
+    {
+        _editingTeamId = null;
+        _editName = string.Empty;
+    }
+
+    private async Task OnEditKeyDownAsync(KeyboardEventArgs e, Guid teamId)
+    {
+        if (e.Key is "Enter" or "NumpadEnter")
+        {
+            await SaveRenameAsync(teamId);
+        }
+        else if (e.Key == "Escape")
+        {
+            CancelRename();
+        }
+    }
+
+    private async Task SaveRenameAsync(Guid teamId)
+    {
+        var ok = await Registration.RenameAsync(teamId, _editName);
+
+        if (!ok)
+        {
+            _message = "Could not rename — the name is blank or already used this season.";
+            _messageIsWarning = true;
+            return;
+        }
+
+        _message = $"Renamed to {_editName.Trim()}.";
+        _messageIsWarning = false;
+        CancelRename();
         await OnChanged.InvokeAsync();
     }
 

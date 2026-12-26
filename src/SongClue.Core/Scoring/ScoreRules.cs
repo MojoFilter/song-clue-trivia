@@ -122,7 +122,7 @@ public static class ScoreRules
 
         total += Math.Clamp(response.BonusPointsAwarded, 0, MaxBonusPoints(question));
 
-        if (response.IsFirstCorrect && question.AllowsFirstCorrectBonus)
+        if (response.IsFirstCorrect && question.AllowsFirstCorrectBonus && IsAllCorrect(question, response))
         {
             total += question.FirstCorrectBonusPoints;
         }

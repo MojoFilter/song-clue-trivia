@@ -9,7 +9,9 @@ namespace SongClue.Web.Services;
 /// Everything the host does before a game night: setting up seasons and venues, scaffolding
 /// games, and writing the questions.
 /// </summary>
-public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factory)
+public sealed class AuthoringService(
+    IDbContextFactory<SongClueDbContext> factory,
+    GameSessionService session)
 {
     // ---- Seasons
 
@@ -140,6 +142,36 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task UpdateSeasonAsync(
+        Guid seasonId,
+        string name,
+        int gameCount,
+        string? prizeNotes,
+        bool isActive,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var season = await db.Seasons.FirstOrDefaultAsync(s => s.Id == seasonId, ct);
+
+        if (season is null)
+        {
+            return;
+        }
+
+        season.Name = name.Trim();
+        season.GameCount = Math.Clamp(gameCount, 1, 52);
+        season.PrizeNotes = Blank(prizeNotes);
+        season.IsActive = isActive;
+
+        await db.SaveChangesAsync(ct);
+    }
+
     // ---- Venues
 
     public async Task<List<Venue>> ListVenuesAsync(CancellationToken ct = default)
@@ -160,6 +192,127 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         await db.SaveChangesAsync(ct);
 
         return venue.Id;
+    }
+
+    public async Task UpdateVenueAsync(
+        Guid venueId,
+        string name,
+        string? city,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var venue = await db.Venues.FirstOrDefaultAsync(v => v.Id == venueId, ct);
+
+        if (venue is null)
+        {
+            return;
+        }
+
+        venue.Name = name.Trim();
+        venue.City = Blank(city);
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ---- Teams
+
+    /// <summary>
+    /// Merges <paramref name="sourceTeamId"/> into <paramref name="targetTeamId"/> within the
+    /// same season, moving game registrations so combined season points stay under one row.
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> MergeTeamsAsync(
+        Guid sourceTeamId,
+        Guid targetTeamId,
+        CancellationToken ct = default)
+    {
+        if (sourceTeamId == targetTeamId)
+        {
+            return (false, "Choose a different team to merge into.");
+        }
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        List<Guid> affectedGameIds = [];
+        (bool Ok, string? Error) result = (false, "Could not merge teams.");
+
+        await strategy.ExecuteAsync(async () =>
+        {
+            affectedGameIds = [];
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            var source = await db.Teams.FirstOrDefaultAsync(t => t.Id == sourceTeamId, ct);
+            var target = await db.Teams.FirstOrDefaultAsync(t => t.Id == targetTeamId, ct);
+
+            if (source is null || target is null)
+            {
+                result = (false, "One of those teams could not be found.");
+                await tx.RollbackAsync(ct);
+                return;
+            }
+
+            if (source.SeasonId != target.SeasonId)
+            {
+                result = (false, "Teams can only be merged within the same season.");
+                await tx.RollbackAsync(ct);
+                return;
+            }
+
+            var sourceRegs = await db.GameTeams
+                .Include(gt => gt.Responses)
+                .Where(gt => gt.TeamId == sourceTeamId)
+                .ToListAsync(ct);
+
+            var targetGameIds = (await db.GameTeams
+                .AsNoTracking()
+                .Where(gt => gt.TeamId == targetTeamId)
+                .Select(gt => gt.GameId)
+                .ToListAsync(ct)).ToHashSet();
+
+            foreach (var reg in sourceRegs)
+            {
+                if (!targetGameIds.Contains(reg.GameId))
+                {
+                    reg.TeamId = targetTeamId;
+                    affectedGameIds.Add(reg.GameId);
+                    continue;
+                }
+
+                if (reg.Responses.Count > 0)
+                {
+                    result = (false, "Both teams have scored responses in the same game — undo one team's scores in that game first.");
+                    await tx.RollbackAsync(ct);
+                    return;
+                }
+
+                db.GameTeams.Remove(reg);
+                affectedGameIds.Add(reg.GameId);
+            }
+
+            await db.SaveChangesAsync(ct);
+
+            db.Teams.Remove(source);
+            await db.SaveChangesAsync(ct);
+
+            await tx.CommitAsync(ct);
+            result = (true, null);
+        });
+
+        if (result.Ok)
+        {
+            foreach (var gameId in affectedGameIds.Distinct())
+            {
+                await session.TouchAsync(gameId, GameChangeKind.Teams, ct);
+            }
+        }
+
+        return result;
     }
 
     // ---- Games
@@ -188,12 +341,30 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
     }
 
     /// <summary>
-    /// Copies a previous night's questions into a new one — the "same set, different venue" path,
-    /// which is most of how a working set gets reused.
+    /// Non-demo games across all seasons and venues that can be cloned into a new night.
+    /// </summary>
+    public async Task<List<Game>> ListCloneableGamesAsync(int take = 30, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        return await db.Games
+            .AsNoTracking()
+            .Include(g => g.Season)
+                .ThenInclude(s => s!.Venue)
+            .Where(g => !g.IsDemo)
+            .OrderByDescending(g => g.ScheduledFor)
+            .Take(take)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Copies a previous night's questions into a new one — supporting both same-season and
+    /// cross-venue reuse when <paramref name="targetSeasonId"/> is supplied.
     /// </summary>
     public async Task<Guid> CloneGameAsync(
         Guid sourceGameId,
         DateTimeOffset scheduledFor,
+        Guid? targetSeasonId = null,
         CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -209,7 +380,15 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
             .FirstOrDefaultAsync(g => g.Id == sourceGameId, ct)
             ?? throw new InvalidOperationException($"Game {sourceGameId} was not found.");
 
-        var clone = GameBuilder.CloneForNewNight(source, scheduledFor);
+        Season? targetSeason = null;
+
+        if (targetSeasonId is { } seasonId)
+        {
+            targetSeason = await db.Seasons.FirstOrDefaultAsync(s => s.Id == seasonId, ct)
+                ?? throw new InvalidOperationException($"Season {seasonId} was not found.");
+        }
+
+        var clone = GameBuilder.CloneForNewNight(source, scheduledFor, targetSeason);
 
         db.Games.Add(clone);
 
@@ -235,6 +414,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         game.ScheduledFor = scheduledFor;
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(gameId, GameChangeKind.Status, ct);
     }
 
     /// <summary>
@@ -253,6 +433,13 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         if (game is null || game.GameTeams.Any(gt => gt.Responses.Count > 0))
         {
             return false;
+        }
+
+        // Game.CurrentQuestionId -> Question is NoAction, so clear it before cascading questions.
+        if (game.CurrentQuestionId is not null)
+        {
+            game.CurrentQuestionId = null;
+            await db.SaveChangesAsync(ct);
         }
 
         // GameTeam -> Team is Restrict, so registrations must go before the game cascade runs.
@@ -302,6 +489,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         round.RevealThemeUpFront = revealThemeUpFront;
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(round.GameId, GameChangeKind.Presentation, ct);
     }
 
     /// <summary>Saves one question's content and point values.</summary>
@@ -312,6 +500,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         await using var db = await factory.CreateDbContextAsync(ct);
 
         var question = await db.Questions
+            .Include(q => q.Round)
             .Include(q => q.AnswerParts)
             .FirstOrDefaultAsync(q => q.Id == edit.QuestionId, ct);
 
@@ -319,6 +508,8 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         {
             return;
         }
+
+        var gameId = question.Round!.GameId;
 
         question.Prompt = edit.Prompt.Trim();
         question.ArtistAnswer = Blank(edit.ArtistAnswer);
@@ -341,6 +532,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
             await RemovePartsAsync(db, question.AnswerParts.ToList(), ct);
 
             await db.SaveChangesAsync(ct);
+            await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
 
             return;
         }
@@ -361,6 +553,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         }
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
     }
 
     private static string? Blank(string? value) =>
@@ -372,6 +565,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         await using var db = await factory.CreateDbContextAsync(ct);
 
         var question = await db.Questions
+            .Include(q => q.Round)
             .Include(q => q.AnswerParts)
             .FirstOrDefaultAsync(q => q.Id == questionId, ct);
 
@@ -391,6 +585,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         });
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(question.Round!.GameId, GameChangeKind.Presentation, ct);
     }
 
     /// <summary>
@@ -401,12 +596,17 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
     {
         await using var db = await factory.CreateDbContextAsync(ct);
 
-        var part = await db.AnswerParts.FirstOrDefaultAsync(p => p.Id == answerPartId, ct);
+        var part = await db.AnswerParts
+            .Include(p => p.Question)
+                .ThenInclude(q => q!.Round)
+            .FirstOrDefaultAsync(p => p.Id == answerPartId, ct);
 
         if (part is null)
         {
             return;
         }
+
+        var gameId = part.Question!.Round!.GameId;
 
         await RemovePartsAsync(db, [part], ct);
 
@@ -418,6 +618,7 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         Renumber(siblings);
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
     }
 
     /// <summary>
@@ -473,22 +674,39 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         });
 
         await db.SaveChangesAsync(ct);
+
+        var gameId = await db.Questions
+            .AsNoTracking()
+            .Where(q => q.Id == questionId)
+            .Select(q => (Guid?)q.Round!.GameId)
+            .FirstOrDefaultAsync(ct);
+
+        if (gameId is { } id)
+        {
+            await session.TouchAsync(id, GameChangeKind.Presentation, ct);
+        }
     }
 
     public async Task RemoveBonusAnswerAsync(Guid bonusAnswerId, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
 
-        var bonus = await db.BonusAnswers.FirstOrDefaultAsync(b => b.Id == bonusAnswerId, ct);
+        var bonus = await db.BonusAnswers
+            .Include(b => b.Question)
+                .ThenInclude(q => q!.Round)
+            .FirstOrDefaultAsync(b => b.Id == bonusAnswerId, ct);
 
         if (bonus is null)
         {
             return;
         }
 
+        var gameId = bonus.Question!.Round!.GameId;
+
         db.BonusAnswers.Remove(bonus);
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
     }
 
     /// <summary>Moves a game out of Draft so it can take registrations.</summary>
@@ -504,9 +722,9 @@ public sealed class AuthoringService(IDbContextFactory<SongClueDbContext> factor
         }
 
         game.Status = GameStatus.Setup;
-        game.StateVersion++;
 
         await db.SaveChangesAsync(ct);
+        await session.TouchAsync(gameId, GameChangeKind.Status, ct);
     }
 }
 

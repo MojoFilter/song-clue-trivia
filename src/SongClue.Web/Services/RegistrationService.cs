@@ -250,6 +250,18 @@ public sealed class RegistrationService(
 
         await db.SaveChangesAsync(ct);
 
+        var gameIds = await db.GameTeams
+            .AsNoTracking()
+            .Where(gt => gt.TeamId == teamId)
+            .Select(gt => gt.GameId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        foreach (var gameId in gameIds)
+        {
+            await session.TouchAsync(gameId, GameChangeKind.Teams, ct);
+        }
+
         return true;
     }
 

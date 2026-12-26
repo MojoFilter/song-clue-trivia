@@ -166,6 +166,26 @@ public class TotalForTests
         Assert.Equal(10, ScoreRules.TotalFor(question, sheet));
     }
 
+    [Theory]
+    [InlineData(false, true, 8)]  // missed artist
+    [InlineData(true, true, 7)]   // partial answer
+    [InlineData(false, false, 0)] // zero
+    public void First_correct_flag_pays_nothing_when_the_sheet_is_not_all_correct(
+        bool artist,
+        bool title,
+        int answerPoints)
+    {
+        var question = TestGame.Regular();
+        var sheet = TestGame.Sheet(question, artist, title, answerPoints);
+        sheet.IsFirstCorrect = true;
+
+        var expected = (artist ? question.ArtistPoints : 0)
+            + (title ? question.TitlePoints : 0)
+            + answerPoints;
+
+        Assert.Equal(expected, ScoreRules.TotalFor(question, sheet));
+    }
+
     [Fact]
     public void A_perfect_final_scores_its_full_twenty()
     {

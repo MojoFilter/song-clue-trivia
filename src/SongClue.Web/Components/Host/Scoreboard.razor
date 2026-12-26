@@ -50,16 +50,44 @@
 
         @if (View.Game.Status == GameStatus.Complete)
         {
-            <div class="panel panel-tight board-published">
-                <span class="badge badge-good">Published</span>
-                Results are now visible on the public season page.
+            <div class="panel panel-tight stack-sm board-published">
+                <div>
+                    <span class="badge badge-good">Published</span>
+                    Results are now visible on the public season page.
+                </div>
+                @if (_confirmReopen)
+                {
+                    <div class="row wrap">
+                        <button class="btn btn-primary btn-sm grow" @onclick="ReopenAsync">Confirm reopen</button>
+                        <button class="btn btn-sm grow" @onclick="() => _confirmReopen = false">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="btn btn-ghost btn-sm" @onclick="() => _confirmReopen = true">Reopen night</button>
+                }
             </div>
         }
         else
         {
-            <div class="panel panel-tight muted board-unpublished">
-                Scores stay off the public pages until you finish the night — so nobody follows
-                along on their phone instead of playing.
+            <div class="panel panel-tight stack-sm muted board-unpublished">
+                <span>
+                    Scores stay off the public pages until you finish the night — so nobody follows
+                    along on their phone instead of playing.
+                </span>
+                @if (_confirmComplete)
+                {
+                    <div class="row wrap">
+                        <button class="btn btn-danger btn-sm grow" @onclick="CompleteAsync">Confirm &amp; publish</button>
+                        <button class="btn btn-sm grow" @onclick="() => _confirmComplete = false">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="btn btn-danger btn-sm" @onclick="() => _confirmComplete = true">
+                        Finish the night &amp; publish results
+                    </button>
+                }
             </div>
         }
     }
@@ -72,9 +100,26 @@
     [Parameter]
     public EventCallback OnChanged { get; set; }
 
+    private bool _confirmComplete;
+    private bool _confirmReopen;
+
     private async Task SetSceneAsync(DisplayScene scene)
     {
         await Session.SetSceneAsync(View.Game.Id, scene);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task CompleteAsync()
+    {
+        _confirmComplete = false;
+        await Session.CompleteAsync(View.Game.Id);
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task ReopenAsync()
+    {
+        _confirmReopen = false;
+        await Session.ReopenAsync(View.Game.Id);
         await OnChanged.InvokeAsync();
     }
 }

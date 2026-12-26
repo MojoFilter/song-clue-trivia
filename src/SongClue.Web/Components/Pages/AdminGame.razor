@@ -2,8 +2,11 @@
 @using SongClue.Core.Entities
 @using SongClue.Core.Scoring
 @using SongClue.Web.Components.Host
+@using SongClue.Web.Infrastructure
 @using SongClue.Web.Services
+@attribute [Authorize(Policy = HostAuth.PolicyName)]
 @inject AuthoringService Authoring
+@inject VenueTime Time
 
 <PageTitle>Questions · SongClue Trivia</PageTitle>
 
@@ -18,9 +21,17 @@
             <a class="faint g-back" href="@($"/admin/season/{_game.SeasonId}")">‹ @(_game.Season?.Name ?? "Season")</a>
             <h1 class="g-title">@(_game.Season?.Venue?.Name ?? "No venue")</h1>
             <div class="row wrap">
-                <span class="muted">@_game.ScheduledFor.ToLocalTime().ToString("ddd d MMM yyyy, h:mm tt")</span>
+                <span class="muted">@Time.ToVenueTime(_game.ScheduledFor).ToString("ddd d MMM yyyy, h:mm tt")</span>
                 <span class="badge @(_written == _total ? "badge-good" : null)">@_written / @_total written</span>
                 <span class="badge">@_points points</span>
+            </div>
+            <div class="row wrap">
+                <input class="input" type="datetime-local" style="max-width: 260px; min-height: 40px;" @bind="_scheduledFor" aria-label="Reschedule game" />
+                <button type="button" class="btn btn-sm" @onclick="SaveScheduleAsync">Update date</button>
+                @if (_scheduleStatus is not null)
+                {
+                    <span class="faint">@_scheduleStatus</span>
+                }
             </div>
         </header>
 
@@ -102,6 +113,8 @@
     private int _total;
     private int _points;
     private Dictionary<Guid, int> _numbers = [];
+    private DateTime _scheduledFor;
+    private string? _scheduleStatus;
 
     protected override async Task OnParametersSetAsync() => await ReloadAsync();
 
@@ -114,6 +127,8 @@
         {
             return;
         }
+
+        _scheduledFor = DateTime.SpecifyKind(Time.ToVenueTime(_game.ScheduledFor).DateTime, DateTimeKind.Unspecified);
 
         var questions = _game.Rounds
             .OrderBy(r => r.Half)
@@ -148,6 +163,13 @@
     private async Task OpenForPlayAsync()
     {
         await Authoring.OpenForPlayAsync(GameId);
+        await ReloadAsync();
+    }
+
+    private async Task SaveScheduleAsync()
+    {
+        await Authoring.UpdateGameAsync(GameId, Time.FromVenueLocal(_scheduledFor));
+        _scheduleStatus = "Date updated.";
         await ReloadAsync();
     }
 }

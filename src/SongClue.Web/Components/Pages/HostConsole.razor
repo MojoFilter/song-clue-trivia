@@ -1,7 +1,9 @@
 @page "/host/{GameId:guid}"
 @using SongClue.Core.Entities
 @using SongClue.Web.Components.Host
+@using SongClue.Web.Infrastructure
 @using SongClue.Web.Services
+@attribute [Authorize(Policy = HostAuth.PolicyName)]
 @implements IAsyncDisposable
 @inject GameSessionService Session
 @inject GameBroadcaster Broadcaster
@@ -108,9 +110,14 @@ else
 
         // Every notification triggers a fresh read rather than carrying a payload, so a
         // broadcast missed while the circuit was disconnected cannot leave stale state behind.
-        _subscription = Broadcaster.Subscribe(GameId, async _ =>
+        _subscription = Broadcaster.Subscribe(GameId, async change =>
             await InvokeAsync(async () =>
             {
+                if (_view is not null && change.StateVersion <= _view.Game.StateVersion)
+                {
+                    return;
+                }
+
                 await ReloadAsync();
                 StateHasChanged();
             }));

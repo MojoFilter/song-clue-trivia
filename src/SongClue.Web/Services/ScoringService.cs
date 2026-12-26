@@ -135,14 +135,21 @@ public sealed class ScoringService(
                 0,
                 question.AnswerPoints);
             response.ResponseParts.Clear();
+        }
+        else
+        {
+            SyncAnswerParts(question, response, input.CorrectAnswerPartIds);
 
-            return;
+            // Kept in step so the stored column stays meaningful if parts are removed later.
+            response.AnswerPointsAwarded = ScoreRules.AnswerPointsFor(question, response);
         }
 
-        SyncAnswerParts(question, response, input.CorrectAnswerPartIds);
-
-        // Kept in step so the stored column stays meaningful if parts are removed later.
-        response.AnswerPointsAwarded = ScoreRules.AnswerPointsFor(question, response);
+        // Lowering a score disqualifies the team from the first-all-correct bonus, so clear a
+        // previously awarded flag immediately instead of leaving a phantom +1 behind.
+        if (response.IsFirstCorrect && !ScoreRules.IsAllCorrect(question, response))
+        {
+            response.IsFirstCorrect = false;
+        }
     }
 
     /// <summary>
@@ -198,12 +205,19 @@ public sealed class ScoringService(
                 .FirstOrDefaultAsync(q => q.Id == questionId, ct)
                 ?? throw new InvalidOperationException($"Question {questionId} was not found.");
 
+            var existingBonus = await db.Responses
+                .AsNoTracking()
+                .Where(r => r.QuestionId == questionId && r.GameTeamId == gameTeamId)
+                .Select(r => (int?)r.BonusPointsAwarded)
+                .FirstOrDefaultAsync(ct) ?? 0;
+
             input = new ScoreInput
             {
                 GotArtist = true,
                 GotTitle = true,
                 AnswerPointsAwarded = question.AnswerPoints,
                 CorrectAnswerPartIds = question.AnswerParts.Select(p => p.Id).ToList(),
+                BonusPointsAwarded = existingBonus,
             };
         }
 
