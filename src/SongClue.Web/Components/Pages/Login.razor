@@ -40,7 +40,8 @@
                 <input type="hidden" name="returnUrl" value="@SafeReturnUrl" />
                 <div class="field">
                     <label for="host-passcode">Passcode</label>
-                    <input id="host-passcode"
+                    <input @ref="_passcodeInput"
+                           id="host-passcode"
                            name="passcode"
                            type="password"
                            class="input input-lg"
@@ -65,5 +66,15 @@
     [SupplyParameterFromQuery(Name = "error")]
     public string? Error { get; set; }
 
+    private ElementReference _passcodeInput;
+
     private string SafeReturnUrl => HostAuth.SanitizeReturnUrl(ReturnUrl);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !HostAuthOptions.IsMisconfiguredProduction && !HostAuthOptions.IsOpenForDevelopment)
+        {
+            await _passcodeInput.FocusAsync(preventScroll: true);
+        }
+    }
 }
