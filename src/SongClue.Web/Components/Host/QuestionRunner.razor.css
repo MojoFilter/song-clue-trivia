@@ -30,6 +30,11 @@
     gap: 6px;
 }
 
+.run-clue-song {
+    font-size: 1.05rem;
+    line-height: 1.3;
+}
+
 .run-clue-note {
     font-size: 0.9rem;
 }

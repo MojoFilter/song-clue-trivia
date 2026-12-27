@@ -56,6 +56,8 @@ public class DemoContentTests
         Assert.All(questions, q => Assert.False(string.IsNullOrWhiteSpace(q.Prompt)));
         Assert.All(questions, q => Assert.False(string.IsNullOrWhiteSpace(q.ArtistAnswer)));
         Assert.All(questions, q => Assert.False(string.IsNullOrWhiteSpace(q.TitleAnswer)));
+        Assert.All(questions, q => Assert.False(string.IsNullOrWhiteSpace(q.AnswerText)));
+        Assert.All(questions, q => Assert.False(string.IsNullOrWhiteSpace(q.HostNotes)));
     }
 
     [Fact]
@@ -148,5 +150,104 @@ public class DemoContentTests
         var game = DemoContent.CreateDemoSeason(GameNight).Games.Single();
 
         Assert.Equal(200, game.Rounds.SelectMany(r => r.Questions).Sum(ScoreRules.MaxPoints));
+    }
+
+    [Fact]
+    public void Prompts_are_general_trivia_without_referencing_the_clue_song()
+    {
+        string[] forbiddenPhrases =
+        [
+            "clue song",
+            "song's title",
+            "in the title",
+            "this artist",
+            "this band",
+            "this singer",
+            "the singer's",
+        ];
+
+        var games = Enumerable.Range(0, 40)
+            .Select(seed => DemoContent.CreateDemoSeason(GameNight, random: new Random(seed)).Games.Single())
+            .Prepend(DemoContent.CreateDemoSeason(GameNight).Games.Single());
+
+        foreach (var game in games)
+        {
+            foreach (var question in game.Rounds.SelectMany(r => r.Questions))
+            {
+                foreach (var phrase in forbiddenPhrases)
+                {
+                    Assert.DoesNotContain(phrase, question.Prompt, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_song_in_a_demo_game_is_distinct()
+    {
+        var games = Enumerable.Range(0, 40)
+            .Select(seed => DemoContent.CreateDemoSeason(GameNight, random: new Random(seed)).Games.Single())
+            .Prepend(DemoContent.CreateDemoSeason(GameNight).Games.Single());
+
+        foreach (var game in games)
+        {
+            var songs = game.Rounds
+                .SelectMany(r => r.Questions)
+                .Select(q => (
+                    Artist: q.ArtistAnswer!.Trim().ToLowerInvariant(),
+                    Title: q.TitleAnswer!.Trim().ToLowerInvariant()))
+                .ToList();
+
+            Assert.Equal(19, songs.Count);
+            Assert.Equal(songs.Count, songs.Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void Randomized_practice_games_vary_and_stay_worth_two_hundred_points()
+    {
+        var themeSequences = new HashSet<string>();
+        var finalPrompts = new HashSet<string>();
+
+        for (var seed = 0; seed < 25; seed++)
+        {
+            var game = DemoContent.CreateDemoSeason(GameNight, random: new Random(seed)).Games.Single();
+            var questions = game.Rounds.SelectMany(r => r.Questions).ToList();
+
+            Assert.Equal(19, questions.Count);
+            Assert.Equal(200, questions.Sum(ScoreRules.MaxPoints));
+            Assert.All(game.Rounds, r => Assert.False(string.IsNullOrWhiteSpace(r.Theme)));
+            Assert.All(questions, q =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(q.Prompt));
+                Assert.False(string.IsNullOrWhiteSpace(q.ArtistAnswer));
+                Assert.False(string.IsNullOrWhiteSpace(q.TitleAnswer));
+                Assert.False(string.IsNullOrWhiteSpace(q.AnswerText));
+                Assert.False(string.IsNullOrWhiteSpace(q.HostNotes));
+            });
+
+            themeSequences.Add(string.Join("|", game.Rounds
+                .OrderBy(r => r.Half)
+                .ThenBy(r => r.Ordinal)
+                .Select(r => r.Theme)));
+
+            finalPrompts.Add(questions.Single(q => q.Kind == QuestionKind.Final).Prompt);
+        }
+
+        Assert.True(themeSequences.Count >= 2, "Expected randomized games to vary round themes.");
+        Assert.True(finalPrompts.Count >= 2, "Expected randomized games to vary the final question.");
+    }
+
+    [Fact]
+    public void Default_demo_game_includes_a_multi_part_regular_question_worth_ten_points()
+    {
+        var game = DemoContent.CreateDemoSeason(GameNight).Games.Single();
+        var romeoAndJuliet = game.Rounds
+            .SelectMany(r => r.Questions)
+            .Single(q => q.Kind == QuestionKind.Regular && q.AnswerText == "Romeo and Juliet");
+
+        Assert.Equal(2, romeoAndJuliet.AnswerParts.Count);
+        Assert.Equal(8, romeoAndJuliet.AnswerParts.Sum(p => p.Points));
+        Assert.Equal(10, ScoreRules.MaxPoints(romeoAndJuliet));
     }
 }

@@ -64,20 +64,26 @@
         </div>
 
         <!-- The clue panel. Audio is intentionally absent until we know whether the host uses
-             local files or streaming; until then this just reminds him to hit play on his phone. -->
+             local files or streaming; surface the artist and song directly so he can cue it on
+             his device without opening the answer key. -->
         <div class="panel panel-tight run-clue row-between wrap">
             <div class="stack-sm grow">
                 <span class="eyebrow">Clue song</span>
-                <span class="muted run-clue-note">
+                @{
+                    var clueSong = FormatClueSong(question);
+                }
+                @if (clueSong is not null)
+                {
+                    <strong class="run-clue-song">@clueSong</strong>
                     @if (question.AudioClip is null)
                     {
-                        <span>Play the clue from your device.</span>
+                        <span class="faint run-clue-note">Play from your device.</span>
                     }
-                    else
-                    {
-                        <span>@question.AudioClip.Artist — @question.AudioClip.Title</span>
-                    }
-                </span>
+                }
+                else
+                {
+                    <span class="muted run-clue-note">No clue song set yet.</span>
+                }
             </div>
             <button class="btn btn-sm" @onclick="() => SetSceneAsync(DisplayScene.NowPlaying)">
                 Show “now playing”
@@ -249,6 +255,24 @@
     private string FormattedDisplayCode => View.Game.DisplayToken.Length == 8
         ? $"{View.Game.DisplayToken[..4]} {View.Game.DisplayToken[4..]}"
         : View.Game.DisplayToken;
+
+    private static string? FormatClueSong(Question question)
+    {
+        var artist = !string.IsNullOrWhiteSpace(question.AudioClip?.Artist)
+            ? question.AudioClip.Artist.Trim()
+            : question.ArtistAnswer?.Trim();
+        var title = !string.IsNullOrWhiteSpace(question.AudioClip?.Title)
+            ? question.AudioClip.Title.Trim()
+            : question.TitleAnswer?.Trim();
+
+        return (string.IsNullOrEmpty(artist), string.IsNullOrEmpty(title)) switch
+        {
+            (false, false) => $"{artist} — {title}",
+            (false, true) => artist,
+            (true, false) => title,
+            _ => null,
+        };
+    }
 
     private async Task StartAsync()
     {

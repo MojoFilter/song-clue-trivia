@@ -20,7 +20,7 @@ public sealed class DemoGameService(IDbContextFactory<SongClueDbContext> factory
         var venue = await db.Venues
             .FirstOrDefaultAsync(v => v.Name == DemoContent.DemoVenueName, ct);
 
-        var season = DemoContent.CreateDemoSeason(DateTimeOffset.UtcNow, venue);
+        var season = DemoContent.CreateDemoSeason(DateTimeOffset.UtcNow, venue, Random.Shared);
 
         db.Seasons.Add(season);
 
