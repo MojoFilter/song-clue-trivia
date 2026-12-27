@@ -45,16 +45,54 @@
 
             <div class="stack-sm">
                 <div class="run-theme">@(string.IsNullOrWhiteSpace(round.Theme) ? "No theme set" : round.Theme)</div>
-                <p class="run-prompt">@(string.IsNullOrWhiteSpace(question.Prompt) ? "No prompt written yet." : question.Prompt)</p>
+                @if (!string.IsNullOrWhiteSpace(question.Prompt))
+                {
+                    <p class="run-prompt">@question.Prompt</p>
+                }
+                @if (question.HasSubQuestions)
+                {
+                    <ol class="run-subqs">
+                        @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                        {
+                            <li>
+                                <span>@(string.IsNullOrWhiteSpace(part.Prompt) ? "—" : part.Prompt)</span>
+                                @if (question.ScoringMode == ScoringMode.Components)
+                                {
+                                    <span class="faint tabular">(@part.Points)</span>
+                                }
+                            </li>
+                        }
+                    </ol>
+                }
+                else if (!question.IsWritten)
+                {
+                    <p class="run-prompt">No prompt written yet.</p>
+                }
             </div>
 
             <div class="run-worth row wrap">
                 <span class="badge">@ScoreRules.MaxPoints(question) pts</span>
                 @if (question.ScoringMode == ScoringMode.Components)
                 {
-                    <span class="badge">Artist @question.ArtistPoints</span>
-                    <span class="badge">Title @question.TitlePoints</span>
-                    <span class="badge">Answer @ScoreRules.MaxAnswerPoints(question)</span>
+                    @if (question.ArtistPoints > 0)
+                    {
+                        <span class="badge">Artist @question.ArtistPoints</span>
+                    }
+                    @if (question.TitlePoints > 0)
+                    {
+                        <span class="badge">Title @question.TitlePoints</span>
+                    }
+                    <span class="badge">
+                        Answer @ScoreRules.MaxAnswerPoints(question)
+                        @if (question.AnswerParts.Count > 0)
+                        {
+                            <span>(@question.AnswerParts.Count @(question.HasSubQuestions ? "Qs" : "parts"))</span>
+                        }
+                    </span>
+                }
+                else if (question.AnswerParts.Count > 0)
+                {
+                    <span class="badge">@question.AnswerParts.Count @(question.HasSubQuestions ? "questions" : "parts")</span>
                 }
                 @if (question.AllowsFirstCorrectBonus)
                 {
@@ -113,7 +151,19 @@
                         <ol class="run-parts">
                             @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
                             {
-                                <li>@part.Text <span class="faint">(@part.Points)</span></li>
+                                <li class="run-part-item">
+                                    @if (!string.IsNullOrWhiteSpace(part.Prompt))
+                                    {
+                                        <span class="muted run-part-prompt">@part.Prompt</span>
+                                    }
+                                    <span>
+                                        <strong>@(string.IsNullOrWhiteSpace(part.Text) ? "—" : part.Text)</strong>
+                                        @if (question.ScoringMode == ScoringMode.Components)
+                                        {
+                                            <span class="faint tabular"> (@part.Points)</span>
+                                        }
+                                    </span>
+                                </li>
                             }
                         </ol>
                     </div>

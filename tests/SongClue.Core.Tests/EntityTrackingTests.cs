@@ -75,4 +75,12 @@ public class EntityTrackingTests
 
         Assert.Equal(EntityState.Added, db.Entry(part).State);
     }
+
+    [Fact]
+    public void Model_has_no_pending_ef_migrations()
+    {
+        using var db = CreateContext();
+
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
 }

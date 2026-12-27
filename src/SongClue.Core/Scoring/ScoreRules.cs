@@ -8,16 +8,21 @@ namespace SongClue.Core.Scoring;
 /// </summary>
 public static class ScoreRules
 {
+    private static bool UsesPartScoring(Question question) =>
+        question.ScoringMode == ScoringMode.Components && question.AnswerParts.Count > 0;
+
     /// <summary>
-    /// Maximum answer credit. When a question defines answer parts, their point total is
-    /// authoritative and <see cref="Question.AnswerPoints"/> is ignored; this is what makes
-    /// an authoring mismatch between the two impossible.
+    /// Maximum answer credit. Under <see cref="ScoringMode.Components"/>, when a question defines
+    /// answer parts their point total is authoritative and <see cref="Question.AnswerPoints"/> is
+    /// ignored; this is what makes an authoring mismatch between the two impossible. Under
+    /// <see cref="ScoringMode.DirectTotal"/>, <see cref="Question.AnswerPoints"/> is always
+    /// authoritative even when <see cref="Question.AnswerParts"/> exist for display.
     /// </summary>
     public static int MaxAnswerPoints(Question question)
     {
         ArgumentNullException.ThrowIfNull(question);
 
-        return question.AnswerParts.Count > 0
+        return UsesPartScoring(question)
             ? question.AnswerParts.Sum(p => p.Points)
             : question.AnswerPoints;
     }
@@ -42,8 +47,10 @@ public static class ScoreRules
     }
 
     /// <summary>
-    /// Answer credit actually earned. Derived from the marked parts when the question has
-    /// them, otherwise the directly awarded value. Never exceeds the question's maximum.
+    /// Answer credit actually earned. Derived from the marked parts under
+    /// <see cref="ScoringMode.Components"/> when the question has them; otherwise (including all
+    /// <see cref="ScoringMode.DirectTotal"/> questions) the directly awarded value. Never exceeds
+    /// the question's maximum.
     /// </summary>
     public static int AnswerPointsFor(Question question, Response response)
     {
@@ -55,7 +62,7 @@ public static class ScoreRules
             return 0;
         }
 
-        var earned = question.AnswerParts.Count > 0
+        var earned = UsesPartScoring(question)
             ? SumCorrectParts(question, response)
             : response.AnswerPointsAwarded;
 

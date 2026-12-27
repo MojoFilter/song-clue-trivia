@@ -106,7 +106,13 @@ else
                 }
                 else
                 {
-                    <div class="dsp-question">
+                    var orderedParts = question.AnswerParts.OrderBy(p => p.Ordinal).ToList();
+                    var hasSubQuestions = orderedParts.Any(p => !string.IsNullOrWhiteSpace(p.Prompt));
+                    var isTwoCol = orderedParts.Count >= 5;
+                    var isDense = orderedParts.Count >= 7;
+                    var subqRows = (orderedParts.Count + 1) / 2;
+
+                    <div class="dsp-question @(hasSubQuestions ? "is-multi" : null) @(isDense ? "is-dense" : null)">
                         <div class="dsp-q-head">
                             <span class="dsp-kicker">
                                 @if (question.Kind == QuestionKind.Final)
@@ -132,10 +138,27 @@ else
                             }
                         </div>
 
-                        <p class="dsp-prompt">@question.Prompt</p>
+                        @if (!string.IsNullOrWhiteSpace(question.Prompt))
+                        {
+                            <p class="dsp-prompt @(hasSubQuestions ? "dsp-prompt-intro" : null)">@question.Prompt</p>
+                        }
 
                         @if (game.DisplayScene == DisplayScene.NowPlaying)
                         {
+                            @if (hasSubQuestions)
+                            {
+                                <ol class="dsp-subqs @(isTwoCol ? "is-two-col" : null) @(isDense ? "is-dense" : null)"
+                                    style="@(isTwoCol ? $"--subq-rows:{subqRows}" : null)">
+                                    @foreach (var part in orderedParts)
+                                    {
+                                        <li>
+                                            <span class="dsp-subq-num">@part.Ordinal</span>
+                                            <span class="dsp-subq-text">@(string.IsNullOrWhiteSpace(part.Prompt) ? "—" : part.Prompt)</span>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+
                             <div class="dsp-playing">
                                 <span class="dsp-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
                                 Listen for the clue
@@ -149,10 +172,29 @@ else
                                     <span><span class="dsp-answer-label">Song</span>@(question.TitleAnswer ?? "—")</span>
                                 </div>
 
-                                @if (question.AnswerParts.Count > 0)
+                                @if (hasSubQuestions)
+                                {
+                                    <ol class="dsp-reveal-subqs @(isTwoCol ? "is-two-col" : null) @(isDense ? "is-dense" : null)"
+                                        style="@(isTwoCol ? $"--subq-rows:{subqRows}" : null)">
+                                        @foreach (var part in orderedParts)
+                                        {
+                                            <li>
+                                                <span class="dsp-subq-num">@part.Ordinal</span>
+                                                <div class="dsp-reveal-body">
+                                                    @if (!string.IsNullOrWhiteSpace(part.Prompt))
+                                                    {
+                                                        <span class="dsp-reveal-prompt">@part.Prompt</span>
+                                                    }
+                                                    <span class="dsp-reveal-answer">@(string.IsNullOrWhiteSpace(part.Text) ? "—" : part.Text)</span>
+                                                </div>
+                                            </li>
+                                        }
+                                    </ol>
+                                }
+                                else if (orderedParts.Count > 0)
                                 {
                                     <ol class="dsp-parts">
-                                        @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                                        @foreach (var part in orderedParts)
                                         {
                                             <li>@(string.IsNullOrWhiteSpace(part.Text) ? "—" : part.Text)</li>
                                         }
@@ -166,18 +208,32 @@ else
                         }
                         else
                         {
+                            @if (hasSubQuestions)
+                            {
+                                <ol class="dsp-subqs @(isTwoCol ? "is-two-col" : null) @(isDense ? "is-dense" : null)"
+                                    style="@(isTwoCol ? $"--subq-rows:{subqRows}" : null)">
+                                    @foreach (var part in orderedParts)
+                                    {
+                                        <li>
+                                            <span class="dsp-subq-num">@part.Ordinal</span>
+                                            <span class="dsp-subq-text">@(string.IsNullOrWhiteSpace(part.Prompt) ? "—" : part.Prompt)</span>
+                                        </li>
+                                    }
+                                </ol>
+                            }
+
                             <div class="dsp-worth">
                                 @ScoreRules.MaxPoints(question) points
-                                @if (question.AnswerParts.Count > 0)
+                                @if (orderedParts.Count > 0)
                                 {
-                                    <span class="dsp-worth-sub">· @question.AnswerParts.Count answers</span>
+                                    <span class="dsp-worth-sub">· @orderedParts.Count @(hasSubQuestions ? "questions" : "answers")</span>
                                 }
                             </div>
 
-                            @if (question.AnswerParts.Count > 0)
+                            @if (!hasSubQuestions && orderedParts.Count > 0)
                             {
                                 <ol class="dsp-blanks">
-                                    @foreach (var part in question.AnswerParts.OrderBy(p => p.Ordinal))
+                                    @foreach (var part in orderedParts)
                                     {
                                         <li><span class="dsp-blank-num">@part.Ordinal</span></li>
                                     }

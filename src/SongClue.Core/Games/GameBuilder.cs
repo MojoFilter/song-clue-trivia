@@ -200,6 +200,7 @@ public static class GameBuilder
             {
                 QuestionId = clone.Id,
                 Ordinal = part.Ordinal,
+                Prompt = part.Prompt,
                 Text = part.Text,
                 Points = part.Points,
             });

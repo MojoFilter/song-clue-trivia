@@ -22,8 +22,18 @@ public class Question
     /// </summary>
     public ScoringMode ScoringMode { get; set; } = ScoringMode.Components;
 
-    /// <summary>What the host reads aloud, and what the monitor shows.</summary>
+    /// <summary>
+    /// What the host reads aloud, and what the monitor shows. For multi-question sets where
+    /// <see cref="AnswerParts"/> carry their own <see cref="AnswerPart.Prompt"/>, this is an
+    /// optional intro or shared topic lead-in.
+    /// </summary>
     public string Prompt { get; set; } = string.Empty;
+
+    /// <summary>True when at least one part defines its own individual sub-question prompt.</summary>
+    public bool HasSubQuestions => AnswerParts.Any(p => !string.IsNullOrWhiteSpace(p.Prompt));
+
+    /// <summary>True when the question has either a main prompt or at least one sub-question prompt.</summary>
+    public bool IsWritten => !string.IsNullOrWhiteSpace(Prompt) || HasSubQuestions;
 
     // ---- The clue song's own identity, worth a point each.
 
@@ -32,8 +42,8 @@ public class Question
     public string? TitleAnswer { get; set; }
 
     /// <summary>
-    /// The answer as the host reads it back. For multi-part questions this is a summary;
-    /// <see cref="AnswerParts"/> carries the individually creditable pieces.
+    /// The answer as the host reads it back. For multi-part questions this is an optional summary;
+    /// <see cref="AnswerParts"/> carries the structured items and their answers.
     /// </summary>
     public string? AnswerText { get; set; }
 
@@ -47,12 +57,14 @@ public class Question
     public int TitlePoints { get; set; } = 1;
 
     /// <summary>
-    /// Answer credit when <see cref="AnswerParts"/> is empty. When parts exist they are
-    /// authoritative and this value is ignored — see <c>ScoreRules.MaxAnswerPoints</c>.
+    /// Answer credit when scored as a single value (no parts, or <see cref="ScoringMode.DirectTotal"/>).
+    /// Under <see cref="ScoringMode.Components"/> with parts, the parts' sum is authoritative —
+    /// see <c>ScoreRules.MaxAnswerPoints</c>.
     /// </summary>
     /// <remarks>
     /// Under <see cref="ScoringMode.DirectTotal"/> this is the question's whole value, with
-    /// <see cref="ArtistPoints"/> and <see cref="TitlePoints"/> at zero and no parts.
+    /// <see cref="ArtistPoints"/> and <see cref="TitlePoints"/> at zero. Structured
+    /// <see cref="AnswerParts"/> may still exist for display and answer reveal.
     /// </remarks>
     public int AnswerPoints { get; set; } = 8;
 

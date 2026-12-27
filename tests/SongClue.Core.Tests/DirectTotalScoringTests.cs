@@ -161,4 +161,37 @@ public class DirectTotalScoringTests
         Assert.Equal(27, row.Points);
         Assert.Equal(2, row.QuestionsScored);
     }
+
+    [Fact]
+    public void Direct_total_with_structured_sub_questions_still_scores_by_entered_total()
+    {
+        var final = Final(worth: 20);
+        for (var i = 1; i <= 10; i++)
+        {
+            final.AnswerParts.Add(new AnswerPart
+            {
+                QuestionId = final.Id,
+                Ordinal = i,
+                Prompt = $"Sub-question {i}?",
+                Text = $"Answer {i}",
+                Points = 3, // deliberately sums to 30, not 20
+            });
+        }
+
+        Assert.True(final.HasSubQuestions);
+        Assert.True(final.IsWritten);
+        Assert.Equal(20, ScoreRules.MaxAnswerPoints(final));
+        Assert.Equal(20, ScoreRules.MaxPoints(final));
+
+        var partial = Sheet(final, awarded: 14, sequence: 1);
+        partial.MarkParts(final, 1, 2, 3); // ignored under DirectTotal
+
+        Assert.Equal(14, ScoreRules.TotalFor(final, partial));
+        Assert.False(ScoreRules.IsAllCorrect(final, partial));
+
+        var full = Sheet(final, awarded: 20, sequence: 2);
+        Assert.Equal(20, ScoreRules.TotalFor(final, full));
+        Assert.True(ScoreRules.IsAllCorrect(final, full));
+        Assert.Equal(full.GameTeamId, ScoreRules.SuggestFirstCorrect(final, [partial, full]));
+    }
 }

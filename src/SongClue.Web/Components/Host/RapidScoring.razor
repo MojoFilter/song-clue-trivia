@@ -283,20 +283,23 @@ else
                                     }
                                     else
                                     {
-                                        <div class="score-chips">
-                                            <button type="button"
-                                                    class="score-chip @(response?.GotArtist == true ? "is-on" : null)"
-                                                    disabled="@(question.ArtistPoints == 0)"
-                                                    @onclick="() => ToggleArtistAsync(gameTeam.Id)">
-                                                Artist <span class="faint">@question.ArtistPoints</span>
-                                            </button>
-                                            <button type="button"
-                                                    class="score-chip @(response?.GotTitle == true ? "is-on" : null)"
-                                                    disabled="@(question.TitlePoints == 0)"
-                                                    @onclick="() => ToggleTitleAsync(gameTeam.Id)">
-                                                Song <span class="faint">@question.TitlePoints</span>
-                                            </button>
-                                        </div>
+                                        @if (question.ArtistPoints > 0 || question.TitlePoints > 0)
+                                        {
+                                            <div class="score-chips">
+                                                <button type="button"
+                                                        class="score-chip @(response?.GotArtist == true ? "is-on" : null)"
+                                                        disabled="@(question.ArtistPoints == 0)"
+                                                        @onclick="() => ToggleArtistAsync(gameTeam.Id)">
+                                                    Artist <span class="faint">@question.ArtistPoints</span>
+                                                </button>
+                                                <button type="button"
+                                                        class="score-chip @(response?.GotTitle == true ? "is-on" : null)"
+                                                        disabled="@(question.TitlePoints == 0)"
+                                                        @onclick="() => ToggleTitleAsync(gameTeam.Id)">
+                                                    Song <span class="faint">@question.TitlePoints</span>
+                                                </button>
+                                            </div>
+                                        }
 
                                         @if (question.AnswerParts.Count > 0)
                                         {
@@ -305,13 +308,20 @@ else
                                                 {
                                                     var got = response?.ResponseParts
                                                         .Any(rp => rp.AnswerPartId == part.Id && rp.IsCorrect) == true;
+                                                    var chipLabel = !string.IsNullOrWhiteSpace(part.Text)
+                                                        ? part.Text
+                                                        : (!string.IsNullOrWhiteSpace(part.Prompt) ? part.Prompt : "—");
+                                                    var chipTitle = !string.IsNullOrWhiteSpace(part.Prompt)
+                                                        ? $"{part.Prompt} — {part.Text}"
+                                                        : part.Text;
 
                                                     <button type="button"
                                                             class="score-chip score-part @(got ? "is-on" : null)"
-                                                            title="@part.Text"
+                                                            title="@chipTitle"
                                                             @onclick="() => TogglePartAsync(gameTeam.Id, part.Id)">
                                                         <span class="score-part-num">@part.Ordinal</span>
-                                                        <span class="truncate">@(string.IsNullOrWhiteSpace(part.Text) ? "—" : part.Text)</span>
+                                                        <span class="truncate grow">@chipLabel</span>
+                                                        <span class="score-part-pts tabular">@part.Points</span>
                                                     </button>
                                                 }
                                             </div>

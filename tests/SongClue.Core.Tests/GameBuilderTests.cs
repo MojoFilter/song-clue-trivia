@@ -315,6 +315,29 @@ public class CloneForNewNightTests
     }
 
     [Fact]
+    public void Sub_question_prompts_survive_cloning()
+    {
+        var source = AuthoredGame();
+        var final = source.Rounds.SelectMany(r => r.Questions).Single(q => q.Kind == QuestionKind.Final);
+        final.AnswerParts.Add(new AnswerPart
+        {
+            QuestionId = final.Id,
+            Ordinal = 1,
+            Prompt = "What is the capital of Florida?",
+            Text = "Tallahassee",
+            Points = 2,
+        });
+
+        var clone = GameBuilder.CloneForNewNight(source, DateTimeOffset.UtcNow);
+        var clonedPart = Assert.Single(
+            clone.Rounds.SelectMany(r => r.Questions).Single(q => q.Kind == QuestionKind.Final).AnswerParts);
+
+        Assert.Equal("What is the capital of Florida?", clonedPart.Prompt);
+        Assert.Equal("Tallahassee", clonedPart.Text);
+        Assert.Equal(2, clonedPart.Points);
+    }
+
+    [Fact]
     public void Cloning_into_another_season_moves_the_game_and_clears_demo_flag()
     {
         var source = AuthoredGame();

@@ -38,7 +38,9 @@ public enum ScoringMode
     /// <remarks>
     /// The default for the final, because the host varies its structure from week to week and
     /// tracking a breakdown the app can't keep up with is worse than not tracking one. He knows
-    /// what a sheet is worth; the app's job is to take the number and add it up correctly.
+    /// what a sheet is worth; the app's job is to take the number and add it up correctly. A
+    /// DirectTotal question may still carry structured <see cref="AnswerPart"/> rows for display
+    /// and answer reveal while being scored as a single number.
     /// </remarks>
     DirectTotal = 1,
 }

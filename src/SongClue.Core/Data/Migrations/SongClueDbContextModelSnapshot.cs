@@ -34,6 +34,10 @@ namespace SongClue.Core.Data.Migrations
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Prompt")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("uuid");
 

@@ -492,137 +492,144 @@ public sealed class AuthoringService(
         await session.TouchAsync(round.GameId, GameChangeKind.Presentation, ct);
     }
 
-    /// <summary>Saves one question's content and point values.</summary>
+    /// <summary>Saves one question's content, scoring settings, and structured sub-questions/parts.</summary>
     public async Task SaveQuestionAsync(QuestionEdit edit, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(edit);
 
         await using var db = await factory.CreateDbContextAsync(ct);
 
-        var question = await db.Questions
-            .Include(q => q.Round)
-            .Include(q => q.AnswerParts)
-            .FirstOrDefaultAsync(q => q.Id == edit.QuestionId, ct);
+        Guid? gameId = null;
 
-        if (question is null)
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            return;
-        }
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        var gameId = question.Round!.GameId;
+            var question = await db.Questions
+                .Include(q => q.Round)
+                .Include(q => q.AnswerParts)
+                .FirstOrDefaultAsync(q => q.Id == edit.QuestionId, ct);
 
-        question.Prompt = edit.Prompt.Trim();
-        question.ArtistAnswer = Blank(edit.ArtistAnswer);
-        question.TitleAnswer = Blank(edit.TitleAnswer);
-        question.AnswerText = Blank(edit.AnswerText);
-        question.HostNotes = Blank(edit.HostNotes);
-        question.AllowsFirstCorrectBonus = edit.AllowsFirstCorrectBonus;
-        question.FirstCorrectBonusPoints = Math.Clamp(edit.FirstCorrectBonusPoints, 0, 50);
-        question.ScoringMode = edit.ScoringMode;
-
-        if (edit.ScoringMode == ScoringMode.DirectTotal)
-        {
-            // One number is the whole question. Any component split or parts left over from a
-            // previous shape are cleared, so the value the host typed is what it is worth —
-            // nothing lingering underneath to disagree with it.
-            question.ArtistPoints = 0;
-            question.TitlePoints = 0;
-            question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
-
-            await RemovePartsAsync(db, question.AnswerParts.ToList(), ct);
-
-            await db.SaveChangesAsync(ct);
-            await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
-
-            return;
-        }
-
-        question.ArtistPoints = Math.Clamp(edit.ArtistPoints, 0, 50);
-        question.TitlePoints = Math.Clamp(edit.TitlePoints, 0, 50);
-        question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
-
-        foreach (var part in question.AnswerParts)
-        {
-            if (!edit.AnswerParts.TryGetValue(part.Id, out var value))
+            if (question is null)
             {
-                continue;
+                await tx.RollbackAsync(ct);
+                return;
             }
 
-            part.Text = value.Text.Trim();
-            part.Points = Math.Clamp(value.Points, 0, 100);
+            gameId = question.Round!.GameId;
+
+            question.Prompt = edit.Prompt.Trim();
+            question.ArtistAnswer = Blank(edit.ArtistAnswer);
+            question.TitleAnswer = Blank(edit.TitleAnswer);
+            question.AnswerText = Blank(edit.AnswerText);
+            question.HostNotes = Blank(edit.HostNotes);
+            question.AllowsFirstCorrectBonus = edit.AllowsFirstCorrectBonus;
+            question.FirstCorrectBonusPoints = Math.Clamp(edit.FirstCorrectBonusPoints, 0, 50);
+            question.ScoringMode = edit.ScoringMode;
+
+            if (edit.ScoringMode == ScoringMode.DirectTotal)
+            {
+                // One number is the whole question for scoring, while AnswerParts remain intact
+                // for displaying individual sub-questions and answers.
+                question.ArtistPoints = 0;
+                question.TitlePoints = 0;
+                question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
+            }
+            else
+            {
+                question.ArtistPoints = Math.Clamp(edit.ArtistPoints, 0, 50);
+                question.TitlePoints = Math.Clamp(edit.TitlePoints, 0, 50);
+                question.AnswerPoints = Math.Clamp(edit.AnswerPoints, 0, 500);
+            }
+
+            await ReconcilePartsAsync(db, question, edit.AnswerParts, ct);
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        });
+
+        if (gameId is { } id)
+        {
+            await session.TouchAsync(id, GameChangeKind.Presentation, ct);
+        }
+    }
+
+    private static async Task ReconcilePartsAsync(
+        SongClueDbContext db,
+        Question question,
+        IReadOnlyList<AnswerPartEdit> incoming,
+        CancellationToken ct)
+    {
+        var keptIds = incoming
+            .Where(p => p.Id is not null)
+            .Select(p => p.Id!.Value)
+            .ToHashSet();
+
+        var removed = question.AnswerParts
+            .Where(p => !keptIds.Contains(p.Id))
+            .ToList();
+
+        if (removed.Count > 0)
+        {
+            await RemovePartsAsync(db, removed, ct);
+            foreach (var part in removed)
+            {
+                question.AnswerParts.Remove(part);
+            }
         }
 
-        await db.SaveChangesAsync(ct);
-        await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
+        var existingById = question.AnswerParts.ToDictionary(p => p.Id);
+
+        // Temporarily move surviving parts whose ordinal changes to unique negative values so
+        // reordering or renumbering never collides on the unique (QuestionId, Ordinal) index.
+        var needsShift = false;
+        var tempOrdinal = -1;
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            if (incoming[i].Id is { } id && existingById.TryGetValue(id, out var part) && part.Ordinal != i + 1)
+            {
+                part.Ordinal = tempOrdinal--;
+                needsShift = true;
+            }
+        }
+
+        if (needsShift)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        for (var i = 0; i < incoming.Count; i++)
+        {
+            var item = incoming[i];
+            var ordinal = i + 1;
+
+            if (item.Id is { } id && existingById.TryGetValue(id, out var existing))
+            {
+                existing.Ordinal = ordinal;
+                existing.Prompt = Blank(item.Prompt);
+                existing.Text = item.Text.Trim();
+                existing.Points = Math.Clamp(item.Points, 0, 100);
+            }
+            else
+            {
+                var created = new AnswerPart
+                {
+                    QuestionId = question.Id,
+                    Ordinal = ordinal,
+                    Prompt = Blank(item.Prompt),
+                    Text = item.Text.Trim(),
+                    Points = Math.Clamp(item.Points, 0, 100),
+                };
+
+                question.AnswerParts.Add(created);
+                db.AnswerParts.Add(created);
+            }
+        }
     }
 
     private static string? Blank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    /// <summary>Adds an answer part, for a question that turns out to need more pieces.</summary>
-    public async Task AddAnswerPartAsync(Guid questionId, CancellationToken ct = default)
-    {
-        await using var db = await factory.CreateDbContextAsync(ct);
-
-        var question = await db.Questions
-            .Include(q => q.Round)
-            .Include(q => q.AnswerParts)
-            .FirstOrDefaultAsync(q => q.Id == questionId, ct);
-
-        if (question is null)
-        {
-            return;
-        }
-
-        var nextOrdinal = question.AnswerParts.Select(p => p.Ordinal).DefaultIfEmpty(0).Max() + 1;
-
-        var part = new AnswerPart
-        {
-            QuestionId = questionId,
-            Ordinal = nextOrdinal,
-            Text = string.Empty,
-            Points = 1,
-        };
-
-        question.AnswerParts.Add(part);
-        db.AnswerParts.Add(part);
-
-        await db.SaveChangesAsync(ct);
-        await session.TouchAsync(question.Round!.GameId, GameChangeKind.Presentation, ct);
-    }
-
-    /// <summary>
-    /// Removes an answer part and closes the gap in the ordinals, since they drive the numbered
-    /// blanks on the venue display and are uniquely indexed per question.
-    /// </summary>
-    public async Task RemoveAnswerPartAsync(Guid answerPartId, CancellationToken ct = default)
-    {
-        await using var db = await factory.CreateDbContextAsync(ct);
-
-        var part = await db.AnswerParts
-            .Include(p => p.Question)
-                .ThenInclude(q => q!.Round)
-            .FirstOrDefaultAsync(p => p.Id == answerPartId, ct);
-
-        if (part is null)
-        {
-            return;
-        }
-
-        var gameId = part.Question!.Round!.GameId;
-
-        await RemovePartsAsync(db, [part], ct);
-
-        var siblings = await db.AnswerParts
-            .Where(p => p.QuestionId == part.QuestionId)
-            .OrderBy(p => p.Ordinal)
-            .ToListAsync(ct);
-
-        Renumber(siblings);
-
-        await db.SaveChangesAsync(ct);
-        await session.TouchAsync(gameId, GameChangeKind.Presentation, ct);
-    }
 
     /// <summary>
     /// Deletes answer parts along with any marks teams have already made against them.
@@ -655,14 +662,6 @@ public sealed class AuthoringService(
         // Committed before renumbering so the unique (QuestionId, Ordinal) index is never
         // violated mid-update by a value still held by a row being removed.
         await db.SaveChangesAsync(ct);
-    }
-
-    private static void Renumber(List<AnswerPart> parts)
-    {
-        for (var i = 0; i < parts.Count; i++)
-        {
-            parts[i].Ordinal = i + 1;
-        }
     }
 
     public async Task AddBonusAnswerAsync(Guid questionId, string text, int points, CancellationToken ct = default)
@@ -731,7 +730,7 @@ public sealed class AuthoringService(
     }
 }
 
-/// <param name="AnswerParts">Edited part values, keyed by part id.</param>
+/// <param name="AnswerParts">Ordered part values to save; omitted existing parts are removed.</param>
 public sealed record QuestionEdit(
     Guid QuestionId,
     string Prompt,
@@ -745,6 +744,6 @@ public sealed record QuestionEdit(
     bool AllowsFirstCorrectBonus,
     int FirstCorrectBonusPoints,
     ScoringMode ScoringMode,
-    IReadOnlyDictionary<Guid, AnswerPartEdit> AnswerParts);
+    IReadOnlyList<AnswerPartEdit> AnswerParts);
 
-public sealed record AnswerPartEdit(string Text, int Points);
+public sealed record AnswerPartEdit(Guid? Id, string? Prompt, string Text, int Points);

@@ -132,7 +132,7 @@ public sealed class ScoringService(
             0,
             ScoreRules.MaxBonusPoints(question));
 
-        if (question.AnswerParts.Count == 0)
+        if (question.ScoringMode == ScoringMode.DirectTotal || question.AnswerParts.Count == 0)
         {
             response.AnswerPointsAwarded = Math.Clamp(
                 input.AnswerPointsAwarded,
@@ -224,14 +224,23 @@ public sealed class ScoringService(
                 .Select(r => (int?)r.BonusPointsAwarded)
                 .FirstOrDefaultAsync(ct) ?? 0;
 
-            input = new ScoreInput
-            {
-                GotArtist = true,
-                GotTitle = true,
-                AnswerPointsAwarded = question.AnswerPoints,
-                CorrectAnswerPartIds = question.AnswerParts.Select(p => p.Id).ToList(),
-                BonusPointsAwarded = existingBonus,
-            };
+            input = question.ScoringMode == ScoringMode.DirectTotal
+                ? new ScoreInput
+                {
+                    GotArtist = false,
+                    GotTitle = false,
+                    AnswerPointsAwarded = question.AnswerPoints,
+                    CorrectAnswerPartIds = [],
+                    BonusPointsAwarded = existingBonus,
+                }
+                : new ScoreInput
+                {
+                    GotArtist = question.ArtistPoints > 0,
+                    GotTitle = question.TitlePoints > 0,
+                    AnswerPointsAwarded = question.AnswerPoints,
+                    CorrectAnswerPartIds = question.AnswerParts.Select(p => p.Id).ToList(),
+                    BonusPointsAwarded = existingBonus,
+                };
         }
 
         return await ScoreAsync(questionId, gameTeamId, input, ct);

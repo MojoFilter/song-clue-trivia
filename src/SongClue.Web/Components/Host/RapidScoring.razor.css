@@ -223,6 +223,17 @@
     color: var(--sage-bright);
 }
 
+.score-part-pts {
+    flex: 0 0 auto;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--paper-faint);
+}
+
+.score-part.is-on .score-part-pts {
+    color: var(--sage-bright);
+}
+
 /* A row of every possible value, so awarding partial credit is one tap rather
    than repeated increments. */
 .score-steps {

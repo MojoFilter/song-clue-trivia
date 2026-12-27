@@ -198,6 +198,42 @@ public class TotalForTests
 
         Assert.Equal(20, ScoreRules.TotalFor(final, sheet));
     }
+
+    [Fact]
+    public void Ten_sub_questions_with_no_artist_or_song_points_total_twenty()
+    {
+        var final = TestGame.WithParts(partCount: 10, pointsEach: 2);
+        final.ArtistPoints = 0;
+        final.TitlePoints = 0;
+
+        Assert.Equal(20, ScoreRules.MaxPoints(final));
+
+        var sheet = TestGame.Sheet(final, artist: false, title: false)
+            .MarkParts(final, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+
+        Assert.True(ScoreRules.IsAllCorrect(final, sheet));
+        Assert.Equal(20, ScoreRules.TotalFor(final, sheet));
+    }
+
+    [Fact]
+    public void Nine_sub_questions_plus_artist_and_song_points_total_twenty()
+    {
+        var final = TestGame.WithParts(partCount: 9, pointsEach: 2);
+        final.ArtistPoints = 1;
+        final.TitlePoints = 1;
+
+        Assert.Equal(20, ScoreRules.MaxPoints(final));
+
+        var partial = TestGame.Sheet(final, artist: true, title: false)
+            .MarkParts(final, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+
+        Assert.False(ScoreRules.IsAllCorrect(final, partial));
+        Assert.Equal(19, ScoreRules.TotalFor(final, partial));
+
+        var full = TestGame.PerfectSheet(final);
+        Assert.True(ScoreRules.IsAllCorrect(final, full));
+        Assert.Equal(20, ScoreRules.TotalFor(final, full));
+    }
 }
 
 public class AllCorrectTests

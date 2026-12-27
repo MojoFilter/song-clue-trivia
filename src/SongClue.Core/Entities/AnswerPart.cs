@@ -1,12 +1,14 @@
 namespace SongClue.Core.Entities;
 
 /// <summary>
-/// One individually creditable piece of a multi-part answer — the eight answers of the
-/// final question, or the parts of a regular question that earns partial credit.
+/// One individually creditable piece of a multi-part question — either an answer item under a
+/// shared <see cref="Question.Prompt"/>, or an individual sub-question with its own
+/// <see cref="Prompt"/> and answer sharing the question's clue song.
 /// </summary>
 /// <remarks>
-/// When a question has parts, their point total <em>is</em> the answer's maximum. Deriving
-/// it this way rather than storing it separately makes an authoring mismatch impossible.
+/// Under <see cref="ScoringMode.Components"/>, the parts' point total <em>is</em> the answer's
+/// maximum. Under <see cref="ScoringMode.DirectTotal"/>, parts are still preserved for display
+/// and answer reveal while the host enters one total score.
 /// </remarks>
 public class AnswerPart
 {
@@ -16,8 +18,14 @@ public class AnswerPart
 
     public Question? Question { get; set; }
 
-    /// <summary>Position in the answer list, 1-based. Drives the numbered blanks on the display.</summary>
+    /// <summary>Position in the list, 1-based. Drives the numbered items on the display.</summary>
     public int Ordinal { get; set; }
+
+    /// <summary>
+    /// Optional individual sub-question prompt. When null or blank, this part is an answer item
+    /// under <see cref="Question.Prompt"/>.
+    /// </summary>
+    public string? Prompt { get; set; }
 
     public string Text { get; set; } = string.Empty;
 

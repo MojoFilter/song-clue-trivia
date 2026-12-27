@@ -137,7 +137,7 @@
             .ToList();
 
         _total = questions.Count;
-        _written = questions.Count(q => !string.IsNullOrWhiteSpace(q.Prompt));
+        _written = questions.Count(q => q.IsWritten);
         _points = questions.Sum(ScoreRules.MaxPoints);
 
         // Play-order numbering, so a question's label here matches what the host console shows.

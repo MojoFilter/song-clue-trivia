@@ -175,6 +175,7 @@ public class SongClueDbContext(DbContextOptions<SongClueDbContext> options) : Db
 
         b.Entity<AnswerPart>(e =>
         {
+            e.Property(p => p.Prompt).HasMaxLength(500);
             e.Property(p => p.Text).HasMaxLength(500).IsRequired();
             e.HasIndex(p => new { p.QuestionId, p.Ordinal }).IsUnique();
 

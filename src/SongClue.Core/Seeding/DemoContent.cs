@@ -14,7 +14,7 @@ namespace SongClue.Core.Seeding;
 /// </remarks>
 public static class DemoContent
 {
-    private sealed record DemoPart(string Text, int Points);
+    private sealed record DemoPart(string Text, int Points, string? Prompt = null);
 
     private sealed record DemoQuestion(
         string Prompt,
@@ -33,7 +33,8 @@ public static class DemoContent
         string AnswerText,
         string HostNotes,
         string BonusText,
-        int BonusPoints);
+        int BonusPoints,
+        DemoPart[] Parts);
 
     private static readonly DemoRound[] RoundBank =
     [
@@ -101,11 +102,15 @@ public static class DemoContent
                 "Georgia",
                 "Clue in title: 'Georgia on My Mind'."),
             new(
-                "Nicknamed 'Motor City', which Michigan city is the birthplace of Motown Records and home to the Tigers and Red Wings?",
+                "Two questions about major Midwest cities:",
                 "Journey",
                 "Don't Stop Believin'",
-                "Detroit",
-                "Clue in lyrics: 'Just a city boy, born and raised in South Detroit.'"),
+                "Detroit; Chicago",
+                "Clue in lyrics: 'Just a city boy, born and raised in South Detroit.' Two 4-point sub-questions.",
+                Parts: [
+                    new("Detroit", 4, Prompt: "Nicknamed 'Motor City', which Michigan city is the birthplace of Motown Records?"),
+                    new("Chicago", 4, Prompt: "Which Illinois city on Lake Michigan is nicknamed 'The Windy City'?"),
+                ]),
         ]),
         new("Classic Literature", [
             new(
@@ -239,29 +244,63 @@ public static class DemoContent
     private static readonly DemoFinal[] FinalBank =
     [
         new(
-            "Name all eight planets of our solar system, in order from the Sun.",
+            "Ten quick questions about space and our solar system:",
             "Train",
             "Drops of Jupiter",
-            "Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune",
-            "Clue in title & lyrics ('Drops of Jupiter', 'Did Venus blow your mind?'). Order matters; accept phonetic spellings.",
-            "Name the dwarf planet reclassified by the IAU in 2006 (Pluto)",
-            2),
+            "Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, Ganymede, Pluto",
+            "Clue in title & lyrics ('Drops of Jupiter', 'Did Venus blow your mind?'). Ten 2-point sub-questions.",
+            "Name the first spacecraft to visit Pluto in 2015 (New Horizons)",
+            2,
+            [
+                new("Mercury", 2, Prompt: "Which planet is closest to the Sun?"),
+                new("Venus", 2, Prompt: "Which planet is the hottest in the solar system?"),
+                new("Earth", 2, Prompt: "Which planet is third from the Sun?"),
+                new("Mars", 2, Prompt: "Which planet is home to Olympus Mons?"),
+                new("Jupiter", 2, Prompt: "Which planet is the largest in the solar system?"),
+                new("Saturn", 2, Prompt: "Which planet is famous for its bright icy ring system?"),
+                new("Uranus", 2, Prompt: "Which ice giant rotates on its side?"),
+                new("Neptune", 2, Prompt: "Which planet is farthest from the Sun?"),
+                new("Ganymede", 2, Prompt: "What is the largest moon in our solar system?"),
+                new("Pluto", 2, Prompt: "Which Kuiper Belt object was reclassified as a dwarf planet in 2006?"),
+            ]),
         new(
-            "Name all seven continents on Earth, from largest to smallest by land area.",
+            "Ten quick questions about world geography:",
             "Men at Work",
             "Down Under",
-            "Asia, Africa, North America, South America, Antarctica, Europe, Australia",
-            "Clue in title & lyrics ('I come from a land down under' — Australia). Order matters; accept 'Oceania' for Australia.",
+            "Asia, Africa, North America, South America, Antarctica, Europe, Australia, Nile, Amazon, Pacific",
+            "Clue in title & lyrics ('I come from a land down under' — Australia). Accept 'Oceania' for Australia.",
             "Name the highest point on Earth above sea level (Mount Everest)",
-            2),
+            2,
+            [
+                new("Asia", 2, Prompt: "Which continent is the largest by land area?"),
+                new("Africa", 2, Prompt: "Which continent has the most countries?"),
+                new("North America", 2, Prompt: "On which continent is the Panama Canal's northern entrance?"),
+                new("South America", 2, Prompt: "Which continent is home to the Andes Mountains?"),
+                new("Antarctica", 2, Prompt: "Which continent has no permanent human population?"),
+                new("Europe", 2, Prompt: "Which continent is separated from Asia by the Ural Mountains?"),
+                new("Australia", 2, Prompt: "Which continent is also a single country in the Southern Hemisphere?"),
+                new("Nile", 2, Prompt: "Which river flows north through Egypt into the Mediterranean Sea?"),
+                new("Amazon", 2, Prompt: "Which river carries the largest volume of water on Earth?"),
+                new("Pacific", 2, Prompt: "Which ocean is the largest and deepest on Earth?"),
+            ]),
         new(
-            "Name the five Great Lakes of North America.",
+            "Eight quick questions about the Great Lakes and North American waterways:",
             "Gordon Lightfoot",
             "The Wreck of the Edmund Fitzgerald",
-            "Superior, Michigan, Huron, Erie, Ontario",
-            "Clue in lyrics: the song names all five Great Lakes (Superior, Huron, Michigan, Ontario, and Erie). Any order — remember HOMES.",
-            "Which of the five Great Lakes lies entirely within the United States? (Lake Michigan)",
-            2),
+            "Superior, Michigan, Huron, Erie, Ontario, St. Lawrence, Mississippi, Niagara Falls",
+            "Clue in lyrics: the song names all five Great Lakes. Accept clear approximations on spelling.",
+            "Which Great Lake lies entirely within the United States? (Lake Michigan)",
+            2,
+            [
+                new("Superior", 2, Prompt: "Which Great Lake is the largest by surface area?"),
+                new("Michigan", 2, Prompt: "Which Great Lake is the only one entirely inside the U.S.?"),
+                new("Huron", 2, Prompt: "Which Great Lake has the longest shoreline?"),
+                new("Erie", 2, Prompt: "Which Great Lake is the shallowest?"),
+                new("Ontario", 2, Prompt: "Which Great Lake is the smallest by surface area?"),
+                new("St. Lawrence", 2, Prompt: "Which river drains the Great Lakes into the Atlantic Ocean?"),
+                new("Mississippi", 2, Prompt: "Which river flows from Lake Itasca in Minnesota to the Gulf of Mexico?"),
+                new("Niagara Falls", 2, Prompt: "What famous waterfalls sit between Lake Erie and Lake Ontario?"),
+            ]),
     ];
 
     private static readonly string[] DemoTeamNames =
@@ -379,6 +418,7 @@ public static class DemoContent
                         {
                             QuestionId = question.Id,
                             Ordinal = k + 1,
+                            Prompt = parts[k].Prompt,
                             Text = parts[k].Text,
                             Points = parts[k].Points,
                         });
@@ -411,8 +451,20 @@ public static class DemoContent
         final.AnswerText = spec.AnswerText;
         final.HostNotes = spec.HostNotes;
 
-        // Scored as a single number — see GameBuilder. The answers live in AnswerText for reading
-        // out rather than as individually weighted parts.
+        // Scored as a single number by default — see GameBuilder — while AnswerParts holds the
+        // individual sub-questions and answers for the TV display and answer key.
+        for (var i = 0; i < spec.Parts.Length; i++)
+        {
+            final.AnswerParts.Add(new AnswerPart
+            {
+                QuestionId = final.Id,
+                Ordinal = i + 1,
+                Prompt = spec.Parts[i].Prompt,
+                Text = spec.Parts[i].Text,
+                Points = spec.Parts[i].Points,
+            });
+        }
+
         final.BonusAnswers.Add(new BonusAnswer
         {
             QuestionId = final.Id,

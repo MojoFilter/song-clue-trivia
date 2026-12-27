@@ -69,16 +69,22 @@ public class DemoContentTests
     }
 
     [Fact]
-    public void The_final_is_a_single_twenty_point_value_with_its_answers_written_out()
+    public void The_final_is_a_single_twenty_point_value_with_structured_sub_questions()
     {
         var game = DemoContent.CreateDemoSeason(GameNight).Games.Single();
         var final = game.Rounds.SelectMany(r => r.Questions).Single(q => q.Kind == QuestionKind.Final);
 
         Assert.Equal(ScoringMode.DirectTotal, final.ScoringMode);
         Assert.Equal(20, ScoreRules.MaxPoints(final));
-        Assert.Empty(final.AnswerParts);
+        Assert.InRange(final.AnswerParts.Count, 8, 10);
+        Assert.True(final.HasSubQuestions);
+        Assert.All(final.AnswerParts, p =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(p.Prompt));
+            Assert.False(string.IsNullOrWhiteSpace(p.Text));
+        });
 
-        // The answers still have to exist somewhere for him to read out and the display to show.
+        // The summary answers still exist for reading out directly.
         Assert.Contains("Mercury", final.AnswerText);
         Assert.Contains("Neptune", final.AnswerText);
         Assert.Single(final.BonusAnswers);
@@ -177,6 +183,11 @@ public class DemoContentTests
                 foreach (var phrase in forbiddenPhrases)
                 {
                     Assert.DoesNotContain(phrase, question.Prompt, StringComparison.OrdinalIgnoreCase);
+
+                    foreach (var part in question.AnswerParts.Where(p => !string.IsNullOrWhiteSpace(p.Prompt)))
+                    {
+                        Assert.DoesNotContain(phrase, part.Prompt!, StringComparison.OrdinalIgnoreCase);
+                    }
                 }
             }
         }
@@ -249,5 +260,22 @@ public class DemoContentTests
         Assert.Equal(2, romeoAndJuliet.AnswerParts.Count);
         Assert.Equal(8, romeoAndJuliet.AnswerParts.Sum(p => p.Points));
         Assert.Equal(10, ScoreRules.MaxPoints(romeoAndJuliet));
+    }
+
+    [Fact]
+    public void Default_demo_game_includes_a_regular_question_with_individual_sub_questions()
+    {
+        var game = DemoContent.CreateDemoSeason(GameNight).Games.Single();
+        var subQuestionSet = game.Rounds
+            .SelectMany(r => r.Questions)
+            .Single(q => q.Kind == QuestionKind.Regular && q.HasSubQuestions);
+
+        Assert.Equal(2, subQuestionSet.AnswerParts.Count);
+        Assert.All(subQuestionSet.AnswerParts, p =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(p.Prompt));
+            Assert.False(string.IsNullOrWhiteSpace(p.Text));
+        });
+        Assert.Equal(10, ScoreRules.MaxPoints(subQuestionSet));
     }
 }
