@@ -84,7 +84,7 @@ public sealed class ScoringService(
             db.Responses.Add(response);
         }
 
-        Apply(question, response, input);
+        Apply(db, question, response, input);
 
         response.ScoredAtUtc = DateTimeOffset.UtcNow;
 
@@ -103,7 +103,7 @@ public sealed class ScoringService(
             alreadyAwarded);
     }
 
-    private static void Apply(Question question, Response response, ScoreInput input)
+    private static void Apply(SongClueDbContext db, Question question, Response response, ScoreInput input)
     {
         response.NotSubmitted = input.NotSubmitted;
 
@@ -116,7 +116,11 @@ public sealed class ScoringService(
             response.AnswerPointsAwarded = 0;
             response.BonusPointsAwarded = 0;
             response.IsFirstCorrect = false;
-            response.ResponseParts.Clear();
+            if (response.ResponseParts.Count > 0)
+            {
+                db.ResponseParts.RemoveRange(response.ResponseParts);
+                response.ResponseParts.Clear();
+            }
 
             return;
         }
@@ -134,11 +138,15 @@ public sealed class ScoringService(
                 input.AnswerPointsAwarded,
                 0,
                 question.AnswerPoints);
-            response.ResponseParts.Clear();
+            if (response.ResponseParts.Count > 0)
+            {
+                db.ResponseParts.RemoveRange(response.ResponseParts);
+                response.ResponseParts.Clear();
+            }
         }
         else
         {
-            SyncAnswerParts(question, response, input.CorrectAnswerPartIds);
+            SyncAnswerParts(db, question, response, input.CorrectAnswerPartIds);
 
             // Kept in step so the stored column stays meaningful if parts are removed later.
             response.AnswerPointsAwarded = ScoreRules.AnswerPointsFor(question, response);
@@ -157,6 +165,7 @@ public sealed class ScoringService(
     /// replacing so revising a sheet doesn't churn rows.
     /// </summary>
     private static void SyncAnswerParts(
+        SongClueDbContext db,
         Question question,
         Response response,
         IReadOnlyCollection<Guid> correctPartIds)
@@ -168,6 +177,7 @@ public sealed class ScoringService(
         {
             if (!valid.Contains(existing.AnswerPartId))
             {
+                db.ResponseParts.Remove(existing);
                 response.ResponseParts.Remove(existing);
 
                 continue;
@@ -180,12 +190,15 @@ public sealed class ScoringService(
 
         foreach (var partId in wanted.Where(id => !already.Contains(id)))
         {
-            response.ResponseParts.Add(new ResponsePart
+            var part = new ResponsePart
             {
                 ResponseId = response.Id,
                 AnswerPartId = partId,
                 IsCorrect = true,
-            });
+            };
+
+            response.ResponseParts.Add(part);
+            db.ResponseParts.Add(part);
         }
     }
 

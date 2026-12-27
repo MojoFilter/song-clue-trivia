@@ -576,13 +576,16 @@ public sealed class AuthoringService(
 
         var nextOrdinal = question.AnswerParts.Select(p => p.Ordinal).DefaultIfEmpty(0).Max() + 1;
 
-        question.AnswerParts.Add(new AnswerPart
+        var part = new AnswerPart
         {
             QuestionId = questionId,
             Ordinal = nextOrdinal,
             Text = string.Empty,
             Points = 1,
-        });
+        };
+
+        question.AnswerParts.Add(part);
+        db.AnswerParts.Add(part);
 
         await db.SaveChangesAsync(ct);
         await session.TouchAsync(question.Round!.GameId, GameChangeKind.Presentation, ct);
