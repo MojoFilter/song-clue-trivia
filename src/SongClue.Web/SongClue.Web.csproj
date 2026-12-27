@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <!-- Ensure .NET 10 restores Microsoft.AspNetCore.App.Internal.Assets (blazor.web.js)
+         even when Docker runs `dotnet restore` before `.razor` files are copied. -->
+    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
   </PropertyGroup>
 
   <ItemGroup>
